@@ -1,0 +1,17 @@
+# Unity
+NaijaAnimecs/[Ll]ibrary/
+NaijaAnimecs/[Tt]emp/
+NaijaAnimecs/[Oo]bj/
+NaijaAnimecs/[Bb]uild/
+NaijaAnimecs/[Bb]uilds/
+NaijaAnimecs/[Ll]ogs/
+NaijaAnimecs/[Uu]ser[Ss]ettings/
+NaijaAnimecs/.vs/
+*.csproj
+*.sln
+*.apk
+*.aab
+# CoreCheck
+CoreCheck/bin/
+CoreCheck/obj/
+!CoreCheck/CoreCheck.csproj

@@ -1,0 +1,10 @@
+{
+  "name": "Naija.Client",
+  "rootNamespace": "Naija.Client",
+  "references": ["Naija.Core", "UnityEngine.UI"],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "autoReferenced": true,
+  "noEngineReferences": false
+}

@@ -1,0 +1,8 @@
+{
+  "name": "Naija.Editor",
+  "rootNamespace": "Naija.EditorTools",
+  "references": ["Naija.Core", "Naija.Client"],
+  "includePlatforms": ["Editor"],
+  "excludePlatforms": [],
+  "autoReferenced": true
+}

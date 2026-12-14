@@ -124,3 +124,7 @@ is a local file the server can't see.
 1. Core engine + terminal  (done)  2. Pygame client (done)  3. Story mode (done)  4. Collection/packs/deck builder (done)
 5. Online multiplayer (done)  6. Sound, effects, settings, packaging (done - v1.0.0)
 7. Accounts + server-side collections (done - v1.1.0)
+
+
+## Mobile / Unity rebuild
+A portrait, Clash-style Unity version with a new Hype + powerups system lives in [`unity/`](unity/README.md). The Python game here remains the rules reference.
