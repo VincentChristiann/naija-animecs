@@ -9,6 +9,7 @@ import pygame
 from .. import economy
 from ..cards import Rarity
 from ..roster import CARDS
+from . import audio
 from . import theme as T
 from .deck_builder import coin_text
 from .render import Button, draw_card, rounded, text
@@ -56,11 +57,13 @@ class Shop:
     def sell(self):
         gain = self.save.sell_extras()
         self.toast = (f"Sold duplicates for {economy.COIN} {gain}" if gain else "No duplicates to sell", 2.5)
+        if gain: audio.play("coin")
 
     def buy(self, key):
         pack = economy.PACKS[key]
         if self.save.coins < pack.price:
-            self.toast = (f"Not enough coins - win battles to earn more! (need {economy.COIN} {pack.price})", 3.0); return
+            self.toast = (f"Not enough coins - win battles to earn more! (need {economy.COIN} {pack.price})", 3.0)
+            audio.play("error"); return
         before = dict(self.save.collection)
         cards = self.save.buy_pack(key)
         self.app.scene = PackOpening(self.app, pack, cards, before)
@@ -126,6 +129,7 @@ class PackOpening:
             self.is_new.append(seen.get(c, 0) == 0)
             seen[c] = seen.get(c, 0) + 1
         self.t = 0.0
+        self._shake_next = 0.0
         self.stage = "pack"       # pack -> burst -> reveal
         self.stage_t = 0.0
         self.flip: list[float | None] = [None] * len(cards)    # flip start time
@@ -148,6 +152,8 @@ class PackOpening:
     def _flip(self, i):
         if self.flip[i] is None:
             self.flip[i] = self.t
+            r = self.cards[i].rarity
+            audio.play({Rarity.COMMON: "flip", Rarity.RARE: "flip_rare", Rarity.EPIC: "flip_epic"}.get(r, "flip_legend"))
 
     def all_flipped(self):
         return all(f is not None and self.t - f >= FLIP_TIME for f in self.flip)
@@ -161,7 +167,7 @@ class PackOpening:
         if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE and self.stage == "reveal": self.app.goto_shop(); return
         if ev.type != pygame.MOUSEBUTTONDOWN or ev.button != 1: return
         if self.stage == "pack":
-            self.stage, self.stage_t = "burst", 0.0; return
+            self.stage, self.stage_t = "burst", 0.0; audio.play("pack_burst"); return
         if self.stage != "reveal": return
         if self.btn_all.click(ev.pos): return
         if self.all_flipped():
@@ -178,7 +184,11 @@ class PackOpening:
 
     def update(self, dt):
         self.t += dt; self.stage_t += dt
-        if self.stage == "pack" and self.stage_t > 2.2: self.stage, self.stage_t = "burst", 0.0
+        if self.stage == "pack":
+            if self.stage_t >= self._shake_next:
+                audio.play("pack_shake"); self._shake_next += 0.7
+            if self.stage_t > 2.2:
+                self.stage, self.stage_t = "burst", 0.0; audio.play("pack_burst")
         if self.stage == "burst" and self.stage_t > 0.7:
             self.stage, self.stage_t = "reveal", 0.0
         for i, f in enumerate(self.flip):    # fire the burst at the flip midpoint, once

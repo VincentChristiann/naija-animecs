@@ -6,6 +6,7 @@ import math
 import pygame
 
 from . import theme as T
+from . import audio
 from .art import get_portrait
 
 CARD_W, CARD_H = 200, 290
@@ -73,20 +74,21 @@ def draw_card(card, scale_rect: pygame.Rect | None = None, affordable=True) -> p
         x = 14 + i * 60
         text(s, lab, (x, y), 10, T.MUTED, True, "topleft", False)
         text(s, str(val), (x + 26, y - 3), 15, col, True, "topleft", False)
-    # moves
-    y = 200
-    f11 = T.font(11)
+    # moves: full text when it fits, compact (1 short line each) for 3-move cards with a passive
+    compact = len(card.moves) >= 3 and bool(card.passive_name)
+    y = 195 if compact else 200
+    fdesc = T.font(10 if compact else 11)
     for m in card.moves:
         meta = (f"{m.cost}v" if m.cost else "free") + (f" cd{m.cooldown}" if m.cooldown else "")
         text(s, f"{m.name}", (14, y), 12, T.TEXT, True, "topleft", False)
         text(s, meta, (186, y + 1), 10, T.VIBE, False, "topright", False)
-        y += 14
-        for line in wrap(m.description, f11, 176)[:2]:
-            text(s, line, (14, y), 11, T.MUTED, False, "topleft", False); y += 12
-        y += 2
+        y += 13 if compact else 14
+        for line in wrap(m.description, fdesc, 176)[:1 if compact else 2]:
+            text(s, line, (14, y), 10 if compact else 11, T.MUTED, False, "topleft", False); y += 11 if compact else 12
+        y += 0 if compact else 2
     if card.passive_name:
-        y = max(y, 252)
-        text(s, "*" + card.passive_name, (14, 262), 11, frame, True, "topleft", False)
+        py = 269 if compact else max(y, 252) + 10
+        text(s, "*" + card.passive_name, (14, min(py, 272)), 11, frame, True, "topleft", False)
     return s
 
 
@@ -147,7 +149,7 @@ class Button:
 
     def click(self, pos) -> bool:
         if self.enabled and self.rect.collidepoint(pos):
-            self.cb(); return True
+            audio.play("click"); self.cb(); return True
         return False
 
 
@@ -183,3 +185,29 @@ class Beam:
         pygame.draw.line(surf, self.color, tail, head, 8)
         pygame.draw.line(surf, (255, 255, 255), tail, head, 3)
         pygame.draw.circle(surf, (255, 255, 255), head, 9)
+
+
+class Particles:
+    """Cheap additive-look sparks: emit(), then update()/draw() every frame."""
+    def __init__(self, limit=600):
+        self.p: list[list] = []
+        self.limit = limit
+
+    def emit(self, pos, color, n=12, speed=220, life=0.7, size=4, gravity=380, up=0.0):
+        import random
+        for _ in range(n):
+            if len(self.p) >= self.limit: break
+            a = random.random() * math.tau
+            sp = random.uniform(speed * .3, speed)
+            self.p.append([pos[0], pos[1], math.cos(a) * sp, math.sin(a) * sp - up, random.uniform(life * .5, life), life, color, random.uniform(size * .5, size), gravity])
+
+    def update(self, dt):
+        for q in self.p:
+            q[0] += q[2] * dt; q[1] += q[3] * dt; q[3] += q[8] * dt; q[4] -= dt
+        self.p = [q for q in self.p if q[4] > 0]
+
+    def draw(self, surf):
+        for q in self.p:
+            k = max(0.0, q[4] / q[5])
+            r = max(1, int(q[7] * (0.4 + 0.6 * k)))
+            pygame.draw.circle(surf, T.lerp((255, 255, 255), q[6], 1 - k * .6), (int(q[0]), int(q[1])), r)

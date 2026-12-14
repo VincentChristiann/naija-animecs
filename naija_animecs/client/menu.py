@@ -8,6 +8,7 @@ import pygame
 
 from ..engine import Mode
 from ..roster import CARDS
+from .. import __version__
 from . import theme as T
 from .art import PH, PW, get_portrait
 from .render import Button, rounded, text
@@ -28,9 +29,14 @@ class Menu:
                 ("Online Play", app.goto_online, (20, 110, 130)),
                 ("Collection & Decks", app.goto_decks, (90, 60, 150)),
                 ("Card Shop", app.goto_shop, (150, 90, 30)),
+                ("Settings", app.goto_settings, (60, 60, 90)),
                 ("Quit", app.quit, (70, 50, 60))]
-        self.buttons = [Button((x, 258 + i * 56, w, 46), label, cb, 22 if i < 7 else 18, color=col)
-                        for i, (label, cb, col) in enumerate(defs)]
+        self.buttons = []
+        for i, (label, cb, col) in enumerate(defs):
+            if i < 7:
+                self.buttons.append(Button((x, 250 + i * 52, w, 44), label, cb, 22, color=col))
+            else:    # Settings + Quit share the last row
+                self.buttons.append(Button((x + (i - 7) * (w // 2 + 6), 250 + 7 * 52, w // 2 - 6, 42), label, cb, 18, color=col))
         self.showcase = [CARDS["wizkid_sun"], CARDS["nigerian_mother"], CARDS["afro_beat_king"], CARDS["jagabaan_ghost"]]
 
     def handle_event(self, ev):
@@ -64,4 +70,4 @@ class Menu:
             surf.blit(card, card.get_rect(center=(640 + i * 150, 390 + abs(i - 1.5) * 18 + bob)))
         from .deck_builder import coin_text
         coin_text(surf, self.app.save.coins, (T.W - 20, 20), size=24)
-        text(surf, "v0.5  -  Step 5: online multiplayer", (T.W - 16, T.H - 24), 12, T.MUTED, False, "topright")
+        text(surf, f"v{__version__}", (T.W - 16, T.H - 24), 12, T.MUTED, False, "topright")

@@ -12,6 +12,7 @@ from .roster import CARDS
 from .story import CHAPTERS, auto_deck, starter_collection
 
 VERSION = 2
+DEFAULT_SETTINGS = {"music": 0.6, "sfx": 0.8, "fullscreen": False, "shake": True}
 MAX_DECKS = 5
 START_COINS = 200
 
@@ -38,6 +39,7 @@ class SaveData:
         self.pity = 0
         self.packs_opened = 0
         self.player_name = "Player"
+        self.settings = dict(DEFAULT_SETTINGS)
         self.server = "127.0.0.1:7777"
         self.active = 0
         self.decks: list[dict] = [{"name": "Starter Deck", "cards": [c.id for c in auto_deck(self.collection)]}]
@@ -153,6 +155,12 @@ class SaveData:
         self.decks[i]["cards"] = [c.id for c in auto_deck(self.collection)]
         self.save()
 
+    def set_setting(self, key: str, value):
+        if key not in DEFAULT_SETTINGS:
+            raise KeyError(key)
+        self.settings[key] = value
+        self.save()
+
     # ---------------------------------------------------------------- io
     def load(self):
         try:
@@ -169,6 +177,12 @@ class SaveData:
             self.coins = max(0, int(d.get("coins", START_COINS)))      # v1 saves get the starting coins
             self.player_name = str(d.get("player_name", "Player"))[:16] or "Player"
             self.server = str(d.get("server", self.server))[:80]
+            raw = d.get("settings", {}) if isinstance(d.get("settings"), dict) else {}
+            for k in ("music", "sfx"):
+                try: self.settings[k] = max(0.0, min(1.0, float(raw.get(k, DEFAULT_SETTINGS[k]))))
+                except (TypeError, ValueError): pass
+            for k in ("fullscreen", "shake"):
+                if isinstance(raw.get(k), bool): self.settings[k] = raw[k]
             self.pity = int(d.get("pity", 0)); self.packs_opened = int(d.get("packs_opened", 0))
             decks = []
             for dk in d.get("decks", [])[:MAX_DECKS]:
@@ -187,7 +201,7 @@ class SaveData:
                 json.dump({"version": VERSION, "cleared": sorted(self.cleared), "collection": self.collection,
                            "wins": self.wins, "losses": self.losses, "coins": self.coins, "pity": self.pity,
                            "packs_opened": self.packs_opened, "active": self.active, "decks": self.decks,
-                           "player_name": self.player_name, "server": self.server},
+                           "player_name": self.player_name, "server": self.server, "settings": self.settings},
                           f, indent=1)
             os.replace(tmp, self.path)
         except OSError:

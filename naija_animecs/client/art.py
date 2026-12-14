@@ -14,7 +14,8 @@ from .theme import ELEMENT, lerp
 
 PW, PH = 220, 170          # portrait size
 _cache: dict = {}
-ASSET_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "assets", "cards")
+from .. import paths
+ASSET_DIR = os.path.join(paths.asset_dir(), "cards")
 
 SKIN = [(92, 58, 40), (121, 80, 55), (150, 102, 70), (74, 46, 34)]
 HAIR = [(20, 16, 24), (35, 25, 20), (70, 30, 120), (230, 60, 110), (40, 120, 230), (240, 200, 60), (230, 230, 240)]

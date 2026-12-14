@@ -10,6 +10,7 @@ from ..cards import Rarity
 from ..engine import DECK_SIZE
 from ..roster import CARDS
 from ..save import MAX_DECKS
+from . import audio
 from . import theme as T
 from .art import get_portrait
 from .render import Button, draw_card, rounded, text
@@ -48,7 +49,7 @@ class DeckBuilder:
     def cards(self) -> list[str]:
         return self.save.decks[self.viewing]["cards"]
 
-    def say(self, msg): self.toast = (msg, 2.2)
+    def say(self, msg): self.toast = (msg, 2.2); audio.play("error")
 
     def add(self, card):
         cards = list(self.cards)
@@ -59,7 +60,7 @@ class DeckBuilder:
         if n >= min(economy.MAX_COPIES, own): return self.say(f"Max {min(economy.MAX_COPIES, own)} copies (you own {own})")
         rar = sum(1 for c in cards if CARDS[c].rarity is card.rarity)
         if rar >= card.rarity.deck_limit: return self.say(f"Deck limit: {card.rarity.deck_limit} {card.rarity.value}")
-        cards.append(card.id); self.save.set_deck(self.viewing, cards)
+        cards.append(card.id); self.save.set_deck(self.viewing, cards); audio.play("click")
 
     def remove(self, cid):
         cards = list(self.cards)

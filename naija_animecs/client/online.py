@@ -114,6 +114,10 @@ class OnlineMenu(NetScene):
         ]
         self.host_btn = Button((640, 330, 360, 44), "", self.toggle_host, 17, color=(0, 100, 100))
 
+    @property
+    def typing(self) -> bool:
+        return any(t.focus for t in (self.name, self.addr, self.code))
+
     # ---- helpers
     def cycle_mode(self):
         ms = list(MODES); self.create_mode = ms[(ms.index(self.create_mode) + 1) % len(ms)]

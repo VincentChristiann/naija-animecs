@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "naija-animecs"
+version = "1.0.0"
+description = "Anime-style Naija celebrity card game: duels, 2v2, free-for-all, story mode and online play"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["pygame-ce>=2.5"]
+
+[project.scripts]
+naija-animecs = "naija_animecs.client.app:main"
+naija-animecs-server = "naija_animecs.net.server:main"
+
+[tool.setuptools.packages.find]
+include = ["naija_animecs*"]
+
+[tool.setuptools.package-data]
+naija_animecs = ["assets/**/*"]

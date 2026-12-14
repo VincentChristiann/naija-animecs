@@ -8,8 +8,9 @@ import pygame
 from .. import ai
 from ..cards import Target as TG
 from ..engine import BOARD_SIZE, Game, GameError, Mode
+from . import audio
 from . import theme as T
-from .render import (CARD_H, CARD_W, Beam, Button, Floater, bar, draw_card,
+from .render import (CARD_H, CARD_W, Beam, Button, Floater, Particles, bar, draw_card,
                      draw_fighter, rounded, text, wrap)
 
 MAIN_W = 1000          # board area; sidebar to the right
@@ -35,6 +36,10 @@ class Battle:
         self.sel: int | None = None            # selected fighter uid
         self.pending: tuple[int, int, TG] | None = None   # (fighter uid, move idx, target kind)
         self.floaters: list = []
+        self.fx = Particles()
+        self.cam = 0.0                 # camera-shake amplitude (px), decays
+        self._canvas = None
+        self._over_sound = False
         self.beams: list = []
         self.shake: dict[int, float] = {}
         self.flash: dict[int, tuple] = {}
@@ -71,6 +76,7 @@ class Battle:
 
     def say(self, msg):
         self.toast = (msg, 2.0)
+        audio.play("error")
 
     def team_of(self, pid):
         return self.g.players[pid].team
@@ -108,38 +114,59 @@ class Battle:
     def _act(self, fn, src_uid=None):
         before_rects = dict(self.rects) if self.rects else self.layout()
         before = self._snapshot()
+        uid_before_stun = {f.uid: f.stun for p in self.g.players for f in p.board}
         fn()
         if callable(src_uid):
             src_uid = src_uid()
         src_rect = before_rects.get(src_uid)
         self.rects = self.layout()
         after = self._snapshot()
+        loud = False
         for uid, (hp, sh, owner) in before.items():
             r = before_rects.get(uid) or self.rects.get(uid)
             if r is None:
                 continue
             if uid not in after:
                 self.floaters.append(Floater("K.O.!", r.center, (255, 90, 90), 1.4, 34))
+                self.fx.emit(r.center, (255, 120, 90), 46, 360, 1.0, 6)
+                self.fx.emit(r.center, (255, 255, 255), 14, 200, 0.6, 4)
+                audio.play("ko"); self.cam = max(self.cam, 12); loud = True
                 if src_rect: self.beams.append(Beam(src_rect.center, r.center, (255, 90, 90)))
                 continue
             nhp, nsh, _ = after[uid]
             r = self.rects.get(uid, r)
             if nhp < hp:
-                self.floaters.append(Floater(f"-{hp - nhp}", r.center, (255, 90, 90)))
+                dmg = hp - nhp
+                self.floaters.append(Floater(f"-{dmg}", r.center, (255, 90, 90), 1.1, 26 + min(14, dmg)))
                 self.shake[uid] = 0.35; self.flash[uid] = ((255, 60, 60), 0.3)
+                self.fx.emit(r.center, (255, 150, 90), 10 + dmg, 260, 0.6, 4)
+                if not loud:
+                    audio.play("hit_big" if dmg >= 9 else "hit")
+                self.cam = max(self.cam, min(10, dmg * 0.8))
                 if src_rect and src_uid != uid: self.beams.append(Beam(src_rect.center, r.center, (255, 120, 80)))
             elif nhp > hp:
                 self.floaters.append(Floater(f"+{nhp - hp}", r.center, (110, 255, 150)))
                 self.flash[uid] = ((90, 255, 140), 0.3)
+                self.fx.emit(r.center, (120, 255, 160), 12, 120, 0.9, 4, gravity=-60)
+                audio.play("heal")
                 if src_rect and src_uid != uid: self.beams.append(Beam(src_rect.center, r.center, (110, 255, 150)))
             if nsh > sh and nhp >= hp:
                 self.floaters.append(Floater(f"+{nsh - sh} shield", (r.centerx, r.y + 30), (140, 200, 255), 1.0, 20))
+                self.fx.emit(r.center, (150, 210, 255), 10, 140, 0.7, 3, gravity=0)
+                audio.play("shield")
             elif nsh < sh and nhp == hp:
                 self.floaters.append(Floater(f"-{sh - nsh} shield", (r.centerx, r.y + 30), (140, 200, 255), 1.0, 20))
         for uid in after:
             if uid not in before and uid in self.rects:
-                self.floaters.append(Floater("DEPLOYED!", self.rects[uid].center, (255, 230, 120), 1.2, 24))
+                r = self.rects[uid]
+                legendary = self.g.find_fighter(uid).card.rarity.value in ("Legendary", "Unique")
+                self.floaters.append(Floater("DEPLOYED!", r.center, (255, 230, 120), 1.2, 24))
                 self.flash[uid] = ((255, 240, 160), 0.5)
+                self.fx.emit(r.midbottom, (255, 230, 140), 36 if legendary else 18, 260, 1.0, 4, gravity=-120, up=120)
+                audio.play("deploy")
+                if legendary: self.cam = max(self.cam, 7)
+        stunned = [f for p in self.g.players for f in p.board if f.stun > 0 and uid_before_stun.get(f.uid, 0) == 0]
+        if stunned: audio.play("stun")
 
     def end_turn(self):
         if self.my_turn():
@@ -224,6 +251,8 @@ class Battle:
         self.t += dt
         self.rects = self.layout()
         self.floaters = [f for f in self.floaters if f.update(dt)]
+        self.fx.update(dt)
+        self.cam = max(0.0, self.cam - dt * 28)
         self.beams = [b for b in self.beams if b.update(dt)]
         for d in (self.shake,):
             for k in list(d):
@@ -236,6 +265,10 @@ class Battle:
         if self.toast[1] > 0: self.toast = (self.toast[0], self.toast[1] - dt)
         if self.banner[1] > 0: self.banner = (self.banner[0], self.banner[1] - dt)
         if self.g.over:
+            if not self._over_sound:
+                self._over_sound = True
+                audio.music(None)
+                audio.play("victory" if self.g.winner_team == self.team_of(self.me) else "defeat")
             if self.coins_won is None:
                 self.coins_won = 0
                 if not self.on_finish and self.g.winner_team == self.team_of(self.me):
@@ -248,6 +281,7 @@ class Battle:
             self.bot_timer = BOT_DELAY
             if a.pid == self.me:
                 self.banner = ("YOUR TURN", 1.3)
+                if self.g.turn_no > 1: audio.play("turn")
         if a.is_ai and self.drive_bots:
             self.bot_timer -= dt
             if self.bot_timer <= 0:
@@ -264,6 +298,17 @@ class Battle:
 
     # ---------- draw ----------
     def draw(self, surf):
+        shake = self.cam if self.app.save.settings.get("shake", True) else 0.0
+        if shake < 0.5:
+            self._draw_all(surf); return
+        if self._canvas is None:
+            self._canvas = pygame.Surface(surf.get_size())
+        self._draw_all(self._canvas)
+        import random
+        surf.fill(T.BG)
+        surf.blit(self._canvas, (int(random.uniform(-shake, shake)), int(random.uniform(-shake, shake))))
+
+    def _draw_all(self, surf):
         mouse = pygame.mouse.get_pos()
         surf.fill(T.BG)
         for i in range(0, T.H, 4):   # soft vignette bands
@@ -293,6 +338,7 @@ class Battle:
                     surf.blit(ov, rr)
                 if r.collidepoint(mouse): hover_f = f
         for b in self.beams: b.draw(surf)
+        self.fx.draw(surf)
         self._draw_hand(surf, mouse)
         self._draw_sidebar(surf, mouse)
         for fl in self.floaters: fl.draw(surf)

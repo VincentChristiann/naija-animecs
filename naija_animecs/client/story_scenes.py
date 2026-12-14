@@ -8,6 +8,7 @@ import pygame
 from ..engine import Mode
 from ..roster import CARDS
 from ..story import CAST, CHAPTERS, HERO, Chapter, auto_deck, build_game
+from . import audio
 from . import theme as T
 from .art import get_portrait
 from .render import Button, draw_card, rounded, text, wrap
@@ -100,12 +101,16 @@ class RewardScreen:
         self.coins = coins
         self.app, self.cards, self.ch, self.on_done, self.t = app, [CARDS[c] for c in card_ids], chapter, on_done, 0.0
         self.btn = Button((T.W // 2 - 110, 650, 220, 54), "Continue", on_done, 22, color=(0, 110, 60))
+        audio.play("victory"); self._coin_played = False
 
     def handle_event(self, ev):
         if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1: self.btn.click(ev.pos)
         if ev.type == pygame.KEYDOWN and ev.key in (pygame.K_SPACE, pygame.K_RETURN): self.on_done()
 
-    def update(self, dt): self.t += dt
+    def update(self, dt):
+        self.t += dt
+        if self.coins and not self._coin_played and self.t > 1.2:
+            self._coin_played = True; audio.play("coin")
 
     def draw(self, surf):
         _backdrop(surf, self.t, (50, 40, 20))
