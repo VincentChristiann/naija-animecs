@@ -407,3 +407,31 @@ class Game:
             self._say(f"=== VICTORY: {names} ===")
         elif self.active.eliminated:
             self._advance()
+
+
+def _int(v, name):
+    if isinstance(v, bool) or not isinstance(v, int):
+        raise GameError(f"Bad action field: {name}")
+    return v
+
+
+def apply_action(game: Game, act: dict):
+    """Apply a serialisable action for the ACTIVE player:
+         {"a": "play", "i": hand_index}
+         {"a": "move", "f": fighter_uid, "m": move_index, "tg": target_uid_or_None}
+         {"a": "end"}
+    Raises GameError on anything illegal/malformed. Returns the Fighter involved (or None)."""
+    if not isinstance(act, dict):
+        raise GameError("Malformed action")
+    kind = act.get("a")
+    if kind == "play":
+        return game.play_card(_int(act.get("i"), "i"))
+    if kind == "move":
+        tg = act.get("tg")
+        uid = _int(act.get("f"), "f")
+        game.use_move(uid, _int(act.get("m"), "m"), None if tg is None else _int(tg, "tg"))
+        return game.find_fighter(uid)
+    if kind == "end":
+        game.end_turn()
+        return None
+    raise GameError("Unknown action")

@@ -37,6 +37,8 @@ class SaveData:
         self.coins = START_COINS
         self.pity = 0
         self.packs_opened = 0
+        self.player_name = "Player"
+        self.server = "127.0.0.1:7777"
         self.active = 0
         self.decks: list[dict] = [{"name": "Starter Deck", "cards": [c.id for c in auto_deck(self.collection)]}]
 
@@ -165,6 +167,8 @@ class SaveData:
             self.collection = col if usable >= economy.DECK_SIZE else starter_collection()   # unusable/hand-edited saves
             self.wins, self.losses = int(d.get("wins", 0)), int(d.get("losses", 0))
             self.coins = max(0, int(d.get("coins", START_COINS)))      # v1 saves get the starting coins
+            self.player_name = str(d.get("player_name", "Player"))[:16] or "Player"
+            self.server = str(d.get("server", self.server))[:80]
             self.pity = int(d.get("pity", 0)); self.packs_opened = int(d.get("packs_opened", 0))
             decks = []
             for dk in d.get("decks", [])[:MAX_DECKS]:
@@ -182,7 +186,8 @@ class SaveData:
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 json.dump({"version": VERSION, "cleared": sorted(self.cleared), "collection": self.collection,
                            "wins": self.wins, "losses": self.losses, "coins": self.coins, "pity": self.pity,
-                           "packs_opened": self.packs_opened, "active": self.active, "decks": self.decks},
+                           "packs_opened": self.packs_opened, "active": self.active, "decks": self.decks,
+                           "player_name": self.player_name, "server": self.server},
                           f, indent=1)
             os.replace(tmp, self.path)
         except OSError:

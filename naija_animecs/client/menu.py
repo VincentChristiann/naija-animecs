@@ -25,10 +25,11 @@ class Menu:
                 ("1v1  Duel", lambda: app.start_battle(Mode.DUEL), (0, 120, 70)),
                 ("2v2  Team Battle", lambda: app.start_battle(Mode.TEAMS), (40, 90, 170)),
                 ("Free For All  (4 players)", lambda: app.start_battle(Mode.FFA), (160, 60, 90)),
+                ("Online Play", app.goto_online, (20, 110, 130)),
                 ("Collection & Decks", app.goto_decks, (90, 60, 150)),
                 ("Card Shop", app.goto_shop, (150, 90, 30)),
                 ("Quit", app.quit, (70, 50, 60))]
-        self.buttons = [Button((x, 262 + i * 62, w, 50), label, cb, 22 if i < 6 else 18, color=col)
+        self.buttons = [Button((x, 258 + i * 56, w, 46), label, cb, 22 if i < 7 else 18, color=col)
                         for i, (label, cb, col) in enumerate(defs)]
         self.showcase = [CARDS["wizkid_sun"], CARDS["nigerian_mother"], CARDS["afro_beat_king"], CARDS["jagabaan_ghost"]]
 
@@ -63,4 +64,4 @@ class Menu:
             surf.blit(card, card.get_rect(center=(640 + i * 150, 390 + abs(i - 1.5) * 18 + bob)))
         from .deck_builder import coin_text
         coin_text(surf, self.app.save.coins, (T.W - 20, 20), size=24)
-        text(surf, "v0.4  -  Step 4: collection, packs & decks", (T.W - 16, T.H - 24), 12, T.MUTED, False, "topright")
+        text(surf, "v0.5  -  Step 5: online multiplayer", (T.W - 16, T.H - 24), 12, T.MUTED, False, "topright")

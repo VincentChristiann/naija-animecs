@@ -30,6 +30,26 @@ or **Legend Packs** (N400, Rare or better, 1+ Epic). Extra copies beyond 2 can b
 deck slots with live legality checks (12 cards, max 2 copies, rarity caps); the **active deck** is used for Story
 and quick battles. Left-click a card to add it, right-click to remove it.
 
+## Online multiplayer
+Stdlib-only TCP protocol (newline-delimited JSON, see `naija_animecs/net/protocol.py`). The **server is
+authoritative**: it owns the game, validates every action with the real engine, and sends each player a view
+where opponents' hands are hidden. Modes: 1v1, 2v2, free-for-all; quick-match queues, private 4-letter room codes,
+optional bots to fill empty seats, a 60 s turn timer, and a bot takes over if you disconnect or go AFK.
+
+Two ways to play:
+- **Host from the game:** Online Play -> *Start hosting on this PC*. Friends on your LAN connect to the address it
+  shows. For the internet, forward TCP port 7777 on your router.
+- **Dedicated server** (VPS/always-on box, no display needed):
+
+      python -m naija_animecs.net.server --host 0.0.0.0 --port 7777
+
+  Players type `your-host:7777` in Online Play. Open TCP 7777 in the firewall.
+
+Known limits (be aware before running a public server): there are no accounts, so names aren't unique or
+authenticated; deck *legality* is verified by the server but *card ownership* is not (collections live in local save
+files, so a modified client could claim cards it hasn't unlocked); there is no reconnect to a game in progress and no
+TLS/encryption. Fine for friends and LAN parties; a public ranked ladder would need accounts + server-side collections.
+
 ## Test
     python -m unittest discover -s tests
 
@@ -44,4 +64,4 @@ and quick battles. Left-click a card to add it, right-click to remove it.
 
 ## Roadmap
 1. Core engine + terminal  (done)  2. Pygame client (done)  3. Story mode (done)  4. Collection/packs/deck builder (done)
-5. Online multiplayer  6. Art/sound/polish/packaging
+5. Online multiplayer (done)  6. Art/sound/polish/packaging

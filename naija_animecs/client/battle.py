@@ -18,6 +18,8 @@ BOT_DELAY = 0.85
 
 
 class Battle:
+    drive_bots = True      # NetBattle turns this off: the server drives everyone
+
     def __init__(self, app, mode: Mode, seed=None, game: Game | None = None, on_finish=None, label="", player_deck=None):
         self.app, self.mode, self.me = app, mode, 0
         self.on_finish, self.label, self._finished = on_finish, label, False
@@ -52,6 +54,7 @@ class Battle:
                               Button((640, 470, 180, 50), "Main Menu", app.goto_menu)]
         self.hand_rects: list[pygame.Rect] = []
         self.move_btns: list[tuple[Button, int]] = []
+        self.rects = self.layout()      # scenes can be drawn before their first update()
 
     # ---------- helpers ----------
     def _continue(self):
@@ -245,7 +248,7 @@ class Battle:
             self.bot_timer = BOT_DELAY
             if a.pid == self.me:
                 self.banner = ("YOUR TURN", 1.3)
-        if a.is_ai:
+        if a.is_ai and self.drive_bots:
             self.bot_timer -= dt
             if self.bot_timer <= 0:
                 if self.bot_gen is None:

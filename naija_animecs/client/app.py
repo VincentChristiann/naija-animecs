@@ -21,6 +21,8 @@ class App:
         self.running = True
         self.scene = None
         self.save = SaveData()
+        self.net = None            # NetClient while online
+        self.hosted = None         # embedded ServerThread when hosting
         self.goto_menu()
 
     def goto_menu(self):
@@ -30,6 +32,19 @@ class App:
     def start_battle(self, mode: Mode, seed=None):
         from .battle import Battle
         self.scene = Battle(self, mode, seed, player_deck=self.save.active_deck_cards())
+
+    # ---------- online ----------
+    def goto_online(self, message="", bad=False):
+        from .online import OnlineMenu
+        self.scene = OnlineMenu(self, message, bad)
+
+    def drop_net(self):
+        if self.net:
+            self.net.close(); self.net = None
+
+    def start_net_battle(self, start_msg):
+        from .online import NetBattle
+        self.scene = NetBattle(self, start_msg)
 
     def goto_shop(self):
         from .shop import Shop
@@ -89,6 +104,8 @@ class App:
             self.scene.update(dt)
             self.scene.draw(self.screen)
             pygame.display.flip()
+        self.drop_net()
+        if self.hosted: self.hosted.stop()
         pygame.quit()
 
 

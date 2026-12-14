@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from .cards import EffectKind as K, Target as T
-from .engine import BOARD_SIZE, Game, GameError, Fighter
+from .engine import BOARD_SIZE, Fighter, Game, GameError, apply_action
 
 
 # per-style multipliers on kinds of effects
@@ -51,18 +51,14 @@ def _score(game: Game, f: Fighter, idx: int, target: Fighter | None) -> float:
     return s - m.cost * 0.3
 
 
-def turn_steps(game: Game):
-    """Generator: performs the active player's turn one action at a time,
-    yielding after each so a UI can animate. Ends the turn when exhausted."""
+def next_action(game: Game) -> dict:
+    """Pick the single best next action for the active player (see engine.apply_action)."""
     p = game.active
-    while len(p.board) < BOARD_SIZE:
+    if len(p.board) < BOARD_SIZE:
         options = [(c.cost, c.rarity.order, i) for i, c in enumerate(p.hand) if c.cost <= p.vibes]
-        if not options:
-            break
-        _, _, i = max(options)
-        f = game.play_card(i)
-        yield ("play", f)
-    for f in list(p.board):
+        if options:
+            return {"a": "play", "i": max(options)[2]}
+    for f in p.board:
         if f.acted or not f.alive:
             continue
         best = None
@@ -81,13 +77,24 @@ def turn_steps(game: Game):
                 if best is None or sc > best[0]:
                     best = (sc, idx, t)
         if best and best[0] > 0:
-            try:
-                game.use_move(f.uid, best[1], best[2].uid if best[2] else None)
-                yield ("move", f)
-            except GameError:
-                pass
-            if game.over:
-                return
+            return {"a": "move", "f": f.uid, "m": best[1], "tg": best[2].uid if best[2] else None}
+    return {"a": "end"}
+
+
+def turn_steps(game: Game):
+    """Generator: performs the active player's turn one action at a time,
+    yielding (kind, fighter) after each so a UI can animate. Ends the turn when exhausted."""
+    for _ in range(40):          # safety valve; a turn never needs this many actions
+        act = next_action(game)
+        if act["a"] == "end" or game.over:
+            break
+        try:
+            f = apply_action(game, act)
+        except GameError:
+            break
+        yield (act["a"], f)
+        if game.over:
+            return
     if not game.over:
         game.end_turn()
 

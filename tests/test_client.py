@@ -179,6 +179,105 @@ class ClientTests(unittest.TestCase):
         labels = [b.label for b in self.app.scene.buttons]
         self.assertIn("Card Shop", labels); self.assertIn("Collection & Decks", labels)
 
+    # ---------------- online ----------------
+    def _wait(self, pred, secs=8.0):
+        import time
+        end = time.time() + secs
+        while time.time() < end:
+            self.tick(1, 0.02); time.sleep(0.003)
+            if pred(): return True
+        return False
+
+    def _go_online_hosting(self):
+        from naija_animecs.client import online
+        online.OnlineMenu.HOST_PORT = 0        # random free port: no clashes
+        self.app.save.reset(); self.app.goto_online(); self.tick(2)
+        self.app.scene.toggle_host(); self.assertIsNotNone(self.app.hosted)
+        self.addCleanup(self._stop_hosting)
+
+    def _stop_hosting(self):
+        self.app.drop_net()
+        if self.app.hosted: self.app.hosted.stop(); self.app.hosted = None
+
+    def test_online_menu_validation(self):
+        from naija_animecs.client import online
+        self.app.save.reset(); self.app.goto_online(); self.tick(2)
+        m = self.app.scene
+        m.addr.value = "bad:port"; m.quick("1v1"); self.assertIn("port", m.status[0].lower())
+        m.addr.value = "127.0.0.1:1"; m.code.value = "AB"; m.join(); self.assertIn("4-letter", m.status[0])
+        self.app.save.set_deck(0, ["danfo_drift"]); m.quick("1v1"); self.assertIn("deck", m.status[0].lower())
+        self.assertIsNone(self.app.net)
+
+    def test_connection_failure_is_reported(self):
+        self.app.save.reset(); self.app.goto_online(); m = self.app.scene
+        m.addr.value = "127.0.0.1:1"; m.quick("1v1")
+        self.assertTrue(self._wait(lambda: "connect" in self.app.scene.status[0].lower() and self.app.net is None))
+        self.assertEqual(self.app.save.coins, 200)
+
+    def test_online_room_to_finished_match_through_ui(self):
+        from naija_animecs.client import online
+        from naija_animecs.net.client import NetClient
+        from naija_animecs.net.clientgame import ClientGame
+        self._go_online_hosting()
+        sc = self.app.scene; sc.create()
+        self.assertTrue(self._wait(lambda: isinstance(self.app.scene, online.Lobby)))
+        lobby = self.app.scene
+        deck = [c.id for c in self.app.save.active_deck_cards()]
+        foe = NetClient("127.0.0.1", self.app.hosted.port, "Chidi"); self.addCleanup(foe.close)
+        foe.send({"t": "join_room", "code": lobby.room["code"], "deck": deck})
+        self.assertTrue(self._wait(lambda: all(s["name"] for s in self.app.scene.room["seats"])))
+        self.tick(2); self._click(lobby.start_btn.rect.center)
+        self.assertTrue(self._wait(lambda: isinstance(self.app.scene, online.NetBattle)))
+        b = self.app.scene
+        import time
+        from naija_animecs import ai
+        fg, fseat, fwait, end = ClientGame(), None, False, time.time() + 90
+        while not b.g.over and time.time() < end:
+            for m in foe.poll():
+                if m["t"] == "start": fseat = m["seat"]; fg.apply(m["view"], m["log"]); fwait = False
+                elif m["t"] in ("state", "over"): fg.apply(m["view"], m["log"]); fwait = False
+            if fseat is not None and fg.active.pid == fseat and not fg.over and not fwait:
+                foe.send(dict(ai.next_action(fg), t="action")); fwait = True
+            self.tick(1, 0.02)
+            if b.my_turn():
+                a = ai.next_action(b.g)
+                if a["a"] == "play": b.try_play(a["i"])
+                elif a["a"] == "move": b.try_move(a["f"], a["m"], a["tg"])
+                else: b.end_turn()
+            time.sleep(0.002)
+        self.assertTrue(b.g.over)
+        self.tick(3)
+        won = b.g.winner_team == b.g.players[b.me].team
+        self.assertEqual(b.coins_won, 20 if won else 0)
+        self._click(b.over_btns[0].rect.center)
+        self.assertIsInstance(self.app.scene, online.OnlineMenu)
+
+    def test_quick_match_with_bots_through_ui(self):
+        from naija_animecs.client import online
+        self._go_online_hosting()
+        sc = self.app.scene; sc.addr.value = f"127.0.0.1:{self.app.hosted.port}"; sc.quick("2v2")
+        self.assertTrue(self._wait(lambda: isinstance(self.app.scene, online.Queue)))
+        q = self.app.scene; self.assertEqual((q.have, q.need), (1, 4))
+        self.tick(2); self._click(q.bots.rect.center)
+        self.assertTrue(self._wait(lambda: isinstance(self.app.scene, online.NetBattle)))
+        b = self.app.scene
+        self.assertEqual(len(b.g.players), 4)
+        self.assertIsNone(b.g.players[1].hand[0])          # opponents' hands are hidden from the client
+        self.tick(3)
+
+    def test_leaving_midgame_forfeits_to_bot(self):
+        from naija_animecs.client import online
+        self._go_online_hosting()
+        sc = self.app.scene; sc.quick("1v1")
+        self.assertTrue(self._wait(lambda: isinstance(self.app.scene, online.Queue)))
+        self.tick(2); self._click(self.app.scene.bots.rect.center)
+        self.assertTrue(self._wait(lambda: isinstance(self.app.scene, online.NetBattle)))
+        b = self.app.scene; self.tick(2)
+        b.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE, unicode="", mod=0))
+        self.assertIsInstance(self.app.scene, online.NetBattle)       # first Esc only warns
+        b.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE, unicode="", mod=0))
+        self.assertIsInstance(self.app.scene, online.OnlineMenu)
+
     def test_click_deploy_and_attack(self):
         self.app.start_battle(Mode.DUEL, seed=2); b = self.app.scene
         self.tick(30)
