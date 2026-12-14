@@ -96,7 +96,8 @@ class Dialogue:
 
 
 class RewardScreen:
-    def __init__(self, app, card_ids, chapter, on_done):
+    def __init__(self, app, card_ids, chapter, on_done, coins=0):
+        self.coins = coins
         self.app, self.cards, self.ch, self.on_done, self.t = app, [CARDS[c] for c in card_ids], chapter, on_done, 0.0
         self.btn = Button((T.W // 2 - 110, 650, 220, 54), "Continue", on_done, 22, color=(0, 110, 60))
 
@@ -126,6 +127,8 @@ class RewardScreen:
             surf.blit(img, r)
         if not self.cards:
             text(surf, "No new cards (replay)", (T.W // 2, 380), 24, T.MUTED, False, "center")
+        if self.coins:
+            text(surf, f"+{self.coins} coins", (T.W // 2, 615), 28, (255, 215, 90), True, "center")
         self.btn.draw(surf, pygame.mouse.get_pos())
 
 
@@ -136,9 +139,9 @@ class StoryMap:
         self.app, self.t, self.sel, self.msg = app, 0.0, None, (message, 3.5 if message else 0)
         self.sel = app.save.next_chapter if not app.save.complete else None
         self.confirm_reset = 0.0
-        self.deck = auto_deck(app.save.collection)
         self.start_btn = Button((T.W - 300, 650, 250, 54), "START CHAPTER", self.start, 22, color=(0, 120, 70))
         self.back_btn = Button((20, 20, 110, 38), "< Menu", app.goto_menu, 16)
+        self.deck_btn = Button((560, 592, 150, 26), "Edit deck", lambda: app.goto_decks(app.goto_story), 13, color=(40, 90, 170))
         self.reset_btn = Button((T.W - 150, 20, 130, 38), "Reset save", self.reset, 14, color=(90, 40, 50))
 
     def reset(self):
@@ -148,12 +151,16 @@ class StoryMap:
             self.confirm_reset = 3.0; self.reset_btn.label = "Sure? click"
 
     def start(self):
-        if self.sel: self.app.play_chapter(CHAPTERS[self.sel - 1])
+        if not self.sel: return
+        errs = self.app.save.deck_errors()
+        if errs:
+            self.msg = (f"Your active deck isn't ready: {errs[0]}", 3.5); return
+        self.app.play_chapter(CHAPTERS[self.sel - 1])
 
     def handle_event(self, ev):
         if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE: self.app.goto_menu()
         if ev.type != pygame.MOUSEBUTTONDOWN or ev.button != 1: return
-        if self.back_btn.click(ev.pos) or self.reset_btn.click(ev.pos): return
+        if self.back_btn.click(ev.pos) or self.reset_btn.click(ev.pos) or self.deck_btn.click(ev.pos): return
         if self.sel and self.start_btn.click(ev.pos): return
         for ch, pos in zip(CHAPTERS, self.NODE_POS):
             if math.dist(ev.pos, pos) < 34 and self.app.save.unlocked(ch.id):
@@ -196,8 +203,12 @@ class StoryMap:
                 text(surf, "BOSS", (p[0], p[1] - r - 14), 13, (255, 110, 110), True, "center")
             text(surf, ch.place.split(",")[0], (p[0], p[1] + r + 14), 13, T.TEXT if unlocked else T.MUTED, False, "center")
         # deck strip
-        text(surf, "YOUR STORY DECK (auto-built from your best cards)", (30, 598), 13, T.MUTED, True)
-        for i, c in enumerate(self.deck):
+        d = sv.deck
+        errs = sv.deck_errors()
+        text(surf, f"YOUR STORY DECK: {d['name']}", (30, 598), 13, T.MUTED, True)
+        if errs: text(surf, "  - " + errs[0], (300, 598), 13, T.BAD, True)
+        deck_cards = sorted((CARDS[c] for c in d["cards"]), key=lambda c: (-c.rarity.order, c.cost))
+        for i, c in enumerate(deck_cards):
             r = pygame.Rect(30 + i * 62, 620, 58, 80)
             col = T.RARITY[c.rarity.value][0]
             rounded(surf, col, r, 6)
@@ -209,7 +220,7 @@ class StoryMap:
         # briefing panel
         if self.sel:
             self._briefing(surf, CHAPTERS[self.sel - 1], mouse)
-        self.back_btn.draw(surf, mouse); self.reset_btn.draw(surf, mouse)
+        self.back_btn.draw(surf, mouse); self.reset_btn.draw(surf, mouse); self.deck_btn.draw(surf, mouse)
         if self.msg[1] > 0:
             text(surf, self.msg[0], (T.W // 2, 112), 22, (255, 210, 120), True, "center")
 

@@ -29,7 +29,15 @@ class App:
 
     def start_battle(self, mode: Mode, seed=None):
         from .battle import Battle
-        self.scene = Battle(self, mode, seed)
+        self.scene = Battle(self, mode, seed, player_deck=self.save.active_deck_cards())
+
+    def goto_shop(self):
+        from .shop import Shop
+        self.scene = Shop(self)
+
+    def goto_decks(self, back=None):
+        from .deck_builder import DeckBuilder
+        self.scene = DeckBuilder(self, back or self.goto_menu)
 
     # ---------- story flow ----------
     def goto_story(self, message=""):
@@ -42,7 +50,7 @@ class App:
         from .story_scenes import Dialogue, RewardScreen
 
         def fight():
-            game = build_game(ch, self.save.collection)
+            game = build_game(ch, self.save.collection, deck=self.save.active_deck_cards())
             self.scene = Battle(self, ch.mode, game=game, on_finish=after, label=f"Ch.{ch.id} {ch.title}")
 
         def after(won: bool):
@@ -51,7 +59,7 @@ class App:
                 self.goto_story("Defeated! Check your deck and try again.")
                 return
             first = ch.id not in self.save.cleared
-            new = self.save.clear_chapter(ch)
+            new, coins = self.save.clear_chapter(ch)
 
             def rewards():
                 def finish():
@@ -62,7 +70,7 @@ class App:
                                               "Epilogue", self.goto_story, "THE END... FOR NOW")
                     else:
                         self.goto_story()
-                self.scene = RewardScreen(self, new, ch, finish)
+                self.scene = RewardScreen(self, new, ch, finish, coins)
             self.scene = Dialogue(self, ch.outro, ch.place, rewards, f"Chapter {ch.id} complete")
 
         self.scene = Dialogue(self, ch.intro, ch.place, fight, f"Chapter {ch.id}: {ch.title}")

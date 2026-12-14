@@ -80,8 +80,9 @@ class SaveTests(unittest.TestCase):
     def test_roundtrip_and_unlocks(self):
         s = SaveData(self.path)
         self.assertTrue(s.unlocked(1)); self.assertFalse(s.unlocked(2))
-        new = s.clear_chapter(CHAPTERS[0])
+        new, coins = s.clear_chapter(CHAPTERS[0])
         self.assertEqual(new, CHAPTERS[0].rewards)
+        self.assertGreater(coins, 0)
         s2 = SaveData(self.path)
         self.assertEqual(s2.cleared, {1}); self.assertTrue(s2.unlocked(2))
         self.assertEqual(s2.collection["lagos_hustler"], 1)
@@ -90,7 +91,7 @@ class SaveTests(unittest.TestCase):
     def test_replay_does_not_farm_rewards(self):
         s = SaveData(self.path)
         s.clear_chapter(CHAPTERS[0])
-        self.assertEqual(s.clear_chapter(CHAPTERS[0]), [])
+        self.assertEqual(s.clear_chapter(CHAPTERS[0])[0], [])
         self.assertEqual(s.collection["lagos_hustler"], 1)
 
     def test_corrupt_save_falls_back(self):

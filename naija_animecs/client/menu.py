@@ -21,13 +21,15 @@ class Menu:
         cards = list(CARDS.values())
         self.tiles = [(rng.choice(cards), rng.randrange(T.W), rng.randrange(T.H), rng.uniform(.3, .9), rng.uniform(20, 60)) for _ in range(14)]
         x, w = 80, 360
-        self.buttons = [
-            Button((x, 334, w, 54), "1v1  Duel", lambda: app.start_battle(Mode.DUEL), 24, color=(0, 120, 70)),
-            Button((x, 402, w, 54), "2v2  Team Battle", lambda: app.start_battle(Mode.TEAMS), 24, color=(40, 90, 170)),
-            Button((x, 470, w, 54), "Free For All  (4 players)", lambda: app.start_battle(Mode.FFA), 24, color=(160, 60, 90)),
-            Button((x, 266, w, 54), "Story Mode", app.goto_story, 24, color=(160, 110, 20)),
-            Button((x, 538, w, 46), "Quit", app.quit, 20, color=(70, 50, 60)),
-        ]
+        defs = [("Story Mode", app.goto_story, (160, 110, 20)),
+                ("1v1  Duel", lambda: app.start_battle(Mode.DUEL), (0, 120, 70)),
+                ("2v2  Team Battle", lambda: app.start_battle(Mode.TEAMS), (40, 90, 170)),
+                ("Free For All  (4 players)", lambda: app.start_battle(Mode.FFA), (160, 60, 90)),
+                ("Collection & Decks", app.goto_decks, (90, 60, 150)),
+                ("Card Shop", app.goto_shop, (150, 90, 30)),
+                ("Quit", app.quit, (70, 50, 60))]
+        self.buttons = [Button((x, 262 + i * 62, w, 50), label, cb, 22 if i < 6 else 18, color=col)
+                        for i, (label, cb, col) in enumerate(defs)]
         self.showcase = [CARDS["wizkid_sun"], CARDS["nigerian_mother"], CARDS["afro_beat_king"], CARDS["jagabaan_ghost"]]
 
     def handle_event(self, ev):
@@ -59,4 +61,6 @@ class Menu:
             rot = (i - 1.5) * 7
             card = pygame.transform.rotozoom(card, -rot, 1.0)
             surf.blit(card, card.get_rect(center=(640 + i * 150, 390 + abs(i - 1.5) * 18 + bob)))
-        text(surf, "v0.3  -  Step 3: story mode", (T.W - 16, T.H - 24), 12, T.MUTED, False, "topright")
+        from .deck_builder import coin_text
+        coin_text(surf, self.app.save.coins, (T.W - 20, 20), size=24)
+        text(surf, "v0.4  -  Step 4: collection, packs & decks", (T.W - 16, T.H - 24), 12, T.MUTED, False, "topright")

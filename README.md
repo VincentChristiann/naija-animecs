@@ -23,6 +23,13 @@ strongest legal deck. Chapters use all three modes (1v1, a 2v2 with an AI partne
 include two bosses (extra HP / Vibes). Progress saves to `~/.naija_animecs/save.json` (override with `NAIJA_SAVE`).
 Replays give no rewards. Re-check difficulty after balance changes: `python tools/balance.py`.
 
+## Collection, packs & decks
+One collection and coin balance are shared by every mode. Earn coins by winning (story chapters pay most; a first
+clear also unlocks cards), then buy **Street Packs** (N100, 5 cards, 1+ Rare; every 10th pack guarantees an Epic+)
+or **Legend Packs** (N400, Rare or better, 1+ Epic). Extra copies beyond 2 can be sold. The deck builder has 5
+deck slots with live legality checks (12 cards, max 2 copies, rarity caps); the **active deck** is used for Story
+and quick battles. Left-click a card to add it, right-click to remove it.
+
 ## Test
     python -m unittest discover -s tests
 
@@ -36,5 +43,5 @@ Replays give no rewards. Re-check difficulty after balance changes: `python tool
 - 2v2: seats 0&2 vs 1&3. Last team standing wins.
 
 ## Roadmap
-1. Core engine + terminal  (done)  2. Pygame client (done)  3. Story mode (done)  4. Collection/packs/deck builder
+1. Core engine + terminal  (done)  2. Pygame client (done)  3. Story mode (done)  4. Collection/packs/deck builder (done)
 5. Online multiplayer  6. Art/sound/polish/packaging

@@ -213,8 +213,9 @@ def _foe_player(pid, team, foe: Foe) -> Player:
                   start_board=[CARDS[c] for c in foe.start_board], ai_style=foe.style)
 
 
-def build_game(ch: Chapter, collection: dict[str, int], seed: Optional[int] = None) -> Game:
-    me = Player(0, "You", 0, auto_deck(collection))
+def build_game(ch: Chapter, collection: dict[str, int], seed: Optional[int] = None, deck=None) -> Game:
+    """`deck`: list of Card chosen by the player; falls back to the auto-built best deck."""
+    me = Player(0, "You", 0, list(deck) if deck else auto_deck(collection))
     if ch.mode is Mode.DUEL:
         players = [me, _foe_player(1, 1, ch.foes[0])]
     elif ch.mode is Mode.TEAMS:

@@ -148,7 +148,8 @@ class Game:
 
     # ---------- construction helpers ----------
     @classmethod
-    def new(cls, mode: Mode, names: list[str], ai: list[bool], seed: Optional[int] = None) -> "Game":
+    def new(cls, mode: Mode, names: list[str], ai: list[bool], seed: Optional[int] = None,
+            player_deck: Optional[list[Card]] = None) -> "Game":
         need = {Mode.DUEL: 2, Mode.TEAMS: 4, Mode.FFA: 4}[mode]
         if len(names) != need or len(ai) != need:
             raise ValueError(f"{mode.value} needs {need} players")
@@ -156,7 +157,8 @@ class Game:
         players = []
         for i in range(need):
             team = i % 2 if mode is Mode.TEAMS else i   # 2v2: seats 0,2 vs 1,3
-            players.append(Player(i, names[i], team, build_deck(rng), is_ai=ai[i]))
+            deck = list(player_deck) if (player_deck and i == 0) else build_deck(rng)
+            players.append(Player(i, names[i], team, deck, is_ai=ai[i]))
         return cls(players, seed)
 
     # ---------- queries ----------

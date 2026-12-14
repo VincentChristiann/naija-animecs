@@ -18,7 +18,7 @@ BOT_DELAY = 0.85
 
 
 class Battle:
-    def __init__(self, app, mode: Mode, seed=None, game: Game | None = None, on_finish=None, label=""):
+    def __init__(self, app, mode: Mode, seed=None, game: Game | None = None, on_finish=None, label="", player_deck=None):
         self.app, self.mode, self.me = app, mode, 0
         self.on_finish, self.label, self._finished = on_finish, label, False
         n = 2 if mode is Mode.DUEL else 4
@@ -27,8 +27,9 @@ class Battle:
                                Mode.FFA: ["Rival A", "Rival B", "Rival C"]}[mode]
             if mode is Mode.TEAMS:
                 names = ["You", "Rival A", "Ally", "Rival B"]   # seats 0,2 are a team
-            game = Game.new(mode, names, [False] + [True] * (n - 1), seed)
+            game = Game.new(mode, names, [False] + [True] * (n - 1), seed, player_deck=player_deck)
         self.game = game
+        self.coins_won = None
         self.sel: int | None = None            # selected fighter uid
         self.pending: tuple[int, int, TG] | None = None   # (fighter uid, move idx, target kind)
         self.floaters: list = []
@@ -232,6 +233,10 @@ class Battle:
         if self.toast[1] > 0: self.toast = (self.toast[0], self.toast[1] - dt)
         if self.banner[1] > 0: self.banner = (self.banner[0], self.banner[1] - dt)
         if self.g.over:
+            if self.coins_won is None:
+                self.coins_won = 0
+                if not self.on_finish and self.g.winner_team == self.team_of(self.me):
+                    self.coins_won = self.app.save.record_quick_win(self.mode.value)
             return
         a = self.g.active
         if a.pid != self.last_active:
@@ -409,4 +414,6 @@ class Battle:
         text(surf, "VICTORY!" if win else "DEFEAT", (T.W // 2, 300), 96, (255, 215, 90) if win else (240, 90, 100), True, "center")
         winners = ", ".join(p.name for p in self.g.players if p.team == self.g.winner_team)
         text(surf, f"Winner: {winners}   -   {self.g.turn_no} turns", (T.W // 2, 390), 24, T.TEXT, False, "center")
+        if self.coins_won:
+            text(surf, f"+{self.coins_won} coins", (T.W // 2, 430), 26, (255, 215, 90), True, "center")
         for b in self.over_btns: b.draw(surf, mouse)
