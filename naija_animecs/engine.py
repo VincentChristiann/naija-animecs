@@ -51,6 +51,7 @@ class Fighter:
     buffs: list = field(default_factory=list)   # [amount, turns_left]
     cooldowns: dict = field(default_factory=dict)  # move index -> turns left
     acted: bool = False
+    maxhp: int = 0           # 0 -> use card HP (bosses may have more)
 
     @property
     def name(self) -> str:
@@ -58,7 +59,7 @@ class Fighter:
 
     @property
     def max_hp(self) -> int:
-        return self.card.hp
+        return self.maxhp or self.card.hp
 
     @property
     def atk(self) -> int:
@@ -85,6 +86,11 @@ class Player:
     max_vibes: int = 0
     is_ai: bool = False
     eliminated: bool = False
+    # --- story / boss modifiers ---
+    hp_mult: float = 1.0          # multiplies HP of every fighter this player deploys
+    bonus_vibes: int = 0          # extra Vibes each turn (on top of max_vibes)
+    start_board: list = field(default_factory=list)   # cards already deployed at game start
+    ai_style: str = "balanced"    # balanced | aggressive | controller | defender
 
     def out_of_cards(self) -> bool:
         return not (self.board or self.hand or self.deck)
@@ -134,6 +140,10 @@ class Game:
             self.rng.shuffle(p.deck)
             for _ in range(START_HAND):
                 self._draw(p)
+            for card in p.start_board[:BOARD_SIZE]:
+                f = self._deploy(p, card)
+                f.acted = False
+                self._say(f"{p.name} starts with {card.name} on the field!")
         self._start_turn()
 
     # ---------- construction helpers ----------
@@ -204,13 +214,18 @@ class Game:
             raise GameError(f"Need {card.cost} Vibes, you have {p.vibes}")
         p.vibes -= card.cost
         p.hand.pop(hand_idx)
-        self._uid += 1
-        f = Fighter(self._uid, card, p.pid, card.hp)
-        f.acted = True  # summoning sickness: acts next turn
-        p.board.append(f)
+        f = self._deploy(p, card)
         self._say(f"{p.name} deploys {card.name} ({card.rarity.value})!")
         for e in card.on_enter:
             self._apply(f, e, None, f"{card.name}'s {card.passive_name}")
+        return f
+
+    def _deploy(self, p: Player, card: Card) -> Fighter:
+        self._uid += 1
+        hp = max(1, round(card.hp * p.hp_mult))
+        f = Fighter(self._uid, card, p.pid, hp, maxhp=hp)
+        f.acted = True  # summoning sickness: acts next turn
+        p.board.append(f)
         return f
 
     def use_move(self, fighter_uid: int, move_idx: int, target_uid: Optional[int] = None) -> None:
@@ -269,7 +284,7 @@ class Game:
         p = self.active
         self.turn_no += 1
         p.max_vibes = min(MAX_VIBES, p.max_vibes + 1)
-        p.vibes = p.max_vibes
+        p.vibes = min(MAX_VIBES, p.max_vibes + p.bonus_vibes)
         self._draw(p)
         self._say(f"--- Turn {self.turn_no}: {p.name} ({p.vibes} Vibes) ---")
         rnd = (self.turn_no - 1) // len(self.players) + 1

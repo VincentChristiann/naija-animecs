@@ -77,9 +77,9 @@ def draw_card(card, scale_rect: pygame.Rect | None = None, affordable=True) -> p
     y = 200
     f11 = T.font(11)
     for m in card.moves:
-        cost = f"{m.cost}" if m.cost else "-"
+        meta = (f"{m.cost}v" if m.cost else "free") + (f" cd{m.cooldown}" if m.cooldown else "")
         text(s, f"{m.name}", (14, y), 12, T.TEXT, True, "topleft", False)
-        text(s, f"{cost}v cd{m.cooldown}", (186, y + 1), 10, T.VIBE, False, "topright", False)
+        text(s, meta, (186, y + 1), 10, T.VIBE, False, "topright", False)
         y += 14
         for line in wrap(m.description, f11, 176)[:2]:
             text(s, line, (14, y), 11, T.MUTED, False, "topleft", False); y += 12

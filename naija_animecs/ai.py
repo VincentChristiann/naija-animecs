@@ -5,12 +5,23 @@ from .cards import EffectKind as K, Target as T
 from .engine import BOARD_SIZE, Game, GameError, Fighter
 
 
+# per-style multipliers on kinds of effects
+STYLES = {
+    "balanced": {},
+    "aggressive": {"dmg": 1.3, "heal": 0.6, "shield": 0.6},
+    "controller": {"stun": 1.6, "burn": 1.4, "dmg": 0.9},
+    "defender": {"heal": 1.5, "shield": 1.8, "dmg": 0.85},
+}
+
+
 def _score(game: Game, f: Fighter, idx: int, target: Fighter | None) -> float:
+    w = STYLES.get(game.players[f.owner].ai_style, {})
     m = f.card.moves[idx]
     s = 0.0
     for e in m.effects:
         foes = game.enemies_of(f.owner)
         allies = game.allies_of(f.owner)
+        s0 = s
         if e.kind in (K.DAMAGE, K.TRUE_DAMAGE, K.DRAIN):
             dmg = e.amount + (f.atk if e.kind is not K.TRUE_DAMAGE else 0)
             if e.target is T.ENEMY and target:
@@ -33,6 +44,10 @@ def _score(game: Game, f: Fighter, idx: int, target: Fighter | None) -> float:
             s += 2.5 * e.amount
         elif e.kind is K.TAUNT:
             s += 2
+        key = {K.DAMAGE: "dmg", K.TRUE_DAMAGE: "dmg", K.DRAIN: "dmg", K.HEAL: "heal", K.SHIELD: "shield",
+               K.STUN: "stun", K.BURN: "burn"}.get(e.kind)
+        if key in w:
+            s = s0 + (s - s0) * w[key]
     return s - m.cost * 0.3
 
 

@@ -18,14 +18,17 @@ BOT_DELAY = 0.85
 
 
 class Battle:
-    def __init__(self, app, mode: Mode, seed=None):
+    def __init__(self, app, mode: Mode, seed=None, game: Game | None = None, on_finish=None, label=""):
         self.app, self.mode, self.me = app, mode, 0
+        self.on_finish, self.label, self._finished = on_finish, label, False
         n = 2 if mode is Mode.DUEL else 4
-        names = ["You"] + {Mode.DUEL: ["Rival"], Mode.TEAMS: ["Ally", "Rival A", "Rival B"],
-                           Mode.FFA: ["Rival A", "Rival B", "Rival C"]}[mode]
-        if mode is Mode.TEAMS:
-            names = ["You", "Rival A", "Ally", "Rival B"]   # seats 0,2 are a team
-        self.game = Game.new(mode, names, [False] + [True] * (n - 1), seed)
+        if game is None:
+            names = ["You"] + {Mode.DUEL: ["Rival"], Mode.TEAMS: ["Ally", "Rival A", "Rival B"],
+                               Mode.FFA: ["Rival A", "Rival B", "Rival C"]}[mode]
+            if mode is Mode.TEAMS:
+                names = ["You", "Rival A", "Ally", "Rival B"]   # seats 0,2 are a team
+            game = Game.new(mode, names, [False] + [True] * (n - 1), seed)
+        self.game = game
         self.sel: int | None = None            # selected fighter uid
         self.pending: tuple[int, int, TG] | None = None   # (fighter uid, move idx, target kind)
         self.floaters: list = []
@@ -41,12 +44,20 @@ class Battle:
         self.log_seen = 0
         self.rects: dict[int, pygame.Rect] = {}
         self.end_btn = Button((SIDE_X + 10, 150, 240, 46), "END TURN", self.end_turn, 22, color=(0, 110, 60))
-        self.over_btns = [Button((440, 470, 180, 50), "Rematch", lambda: app.start_battle(mode)),
-                          Button((640, 470, 180, 50), "Main Menu", app.goto_menu)]
+        if on_finish:   # story battle: one Continue button, result reported via callback
+            self.over_btns = [Button((540, 470, 200, 50), "Continue", self._continue, color=(0, 110, 60))]
+        else:
+            self.over_btns = [Button((440, 470, 180, 50), "Rematch", lambda: app.start_battle(mode)),
+                              Button((640, 470, 180, 50), "Main Menu", app.goto_menu)]
         self.hand_rects: list[pygame.Rect] = []
         self.move_btns: list[tuple[Button, int]] = []
 
     # ---------- helpers ----------
+    def _continue(self):
+        if not self._finished:
+            self._finished = True
+            self.on_finish(self.g.winner_team == self.team_of(self.me))
+
     @property
     def g(self) -> Game:
         return self.game
@@ -167,6 +178,7 @@ class Battle:
         if ev.type == pygame.KEYDOWN:
             if ev.key == pygame.K_ESCAPE:
                 if self.pending or self.sel: self.pending = self.sel = None
+                elif self.on_finish and not self.g.over: self.say("Finish the fight! (Story battles can't be left)")
                 else: self.app.goto_menu()
             elif ev.key == pygame.K_SPACE: self.end_turn()
         if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 3:
@@ -346,7 +358,7 @@ class Battle:
         rounded(surf, T.PANEL, pygame.Rect(SIDE_X, 6, T.W - SIDE_X - 6, T.H - 12), 14)
         g = self.g
         text(surf, f"Turn {g.turn_no}", (SIDE_X + 14, 16), 20, T.TEXT, True)
-        text(surf, g.mode_label() if hasattr(g, "mode_label") else self.mode.value, (T.W - 20, 20), 15, T.MUTED, False, "topright")
+        text(surf, self.label or self.mode.value, (T.W - 20, 20), 15, T.MUTED, False, "topright")
         me = g.players[self.me]
         text(surf, "VIBES", (SIDE_X + 14, 54), 13, T.MUTED, True)
         for i in range(10):

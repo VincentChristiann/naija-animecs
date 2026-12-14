@@ -22,10 +22,10 @@ class Menu:
         self.tiles = [(rng.choice(cards), rng.randrange(T.W), rng.randrange(T.H), rng.uniform(.3, .9), rng.uniform(20, 60)) for _ in range(14)]
         x, w = 80, 360
         self.buttons = [
-            Button((x, 266, w, 54), "1v1  Duel", lambda: app.start_battle(Mode.DUEL), 24, color=(0, 120, 70)),
-            Button((x, 334, w, 54), "2v2  Team Battle", lambda: app.start_battle(Mode.TEAMS), 24, color=(40, 90, 170)),
-            Button((x, 402, w, 54), "Free For All  (4 players)", lambda: app.start_battle(Mode.FFA), 24, color=(160, 60, 90)),
-            Button((x, 470, w, 54), "Story Mode  (coming in Step 3)", lambda: None, 20, enabled=False),
+            Button((x, 334, w, 54), "1v1  Duel", lambda: app.start_battle(Mode.DUEL), 24, color=(0, 120, 70)),
+            Button((x, 402, w, 54), "2v2  Team Battle", lambda: app.start_battle(Mode.TEAMS), 24, color=(40, 90, 170)),
+            Button((x, 470, w, 54), "Free For All  (4 players)", lambda: app.start_battle(Mode.FFA), 24, color=(160, 60, 90)),
+            Button((x, 266, w, 54), "Story Mode", app.goto_story, 24, color=(160, 110, 20)),
             Button((x, 538, w, 46), "Quit", app.quit, 20, color=(70, 50, 60)),
         ]
         self.showcase = [CARDS["wizkid_sun"], CARDS["nigerian_mother"], CARDS["afro_beat_king"], CARDS["jagabaan_ghost"]]
@@ -59,4 +59,4 @@ class Menu:
             rot = (i - 1.5) * 7
             card = pygame.transform.rotozoom(card, -rot, 1.0)
             surf.blit(card, card.get_rect(center=(640 + i * 150, 390 + abs(i - 1.5) * 18 + bob)))
-        text(surf, "v0.2  -  Step 2: graphical client", (T.W - 16, T.H - 24), 12, T.MUTED, False, "topright")
+        text(surf, "v0.3  -  Step 3: story mode", (T.W - 16, T.H - 24), 12, T.MUTED, False, "topright")

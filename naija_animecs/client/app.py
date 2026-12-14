@@ -7,6 +7,8 @@ import sys
 import pygame
 
 from ..engine import Mode
+from ..save import SaveData
+from ..story import CHAPTERS, Chapter, build_game
 from . import theme as T
 
 
@@ -18,6 +20,7 @@ class App:
         self.clock = pygame.time.Clock()
         self.running = True
         self.scene = None
+        self.save = SaveData()
         self.goto_menu()
 
     def goto_menu(self):
@@ -27,6 +30,42 @@ class App:
     def start_battle(self, mode: Mode, seed=None):
         from .battle import Battle
         self.scene = Battle(self, mode, seed)
+
+    # ---------- story flow ----------
+    def goto_story(self, message=""):
+        from .story_scenes import StoryMap
+        self.scene = StoryMap(self, message)
+
+    def play_chapter(self, ch: Chapter):
+        """intro dialogue -> battle -> (win) outro -> rewards -> map"""
+        from .battle import Battle
+        from .story_scenes import Dialogue, RewardScreen
+
+        def fight():
+            game = build_game(ch, self.save.collection)
+            self.scene = Battle(self, ch.mode, game=game, on_finish=after, label=f"Ch.{ch.id} {ch.title}")
+
+        def after(won: bool):
+            if not won:
+                self.save.record_loss()
+                self.goto_story("Defeated! Check your deck and try again.")
+                return
+            first = ch.id not in self.save.cleared
+            new = self.save.clear_chapter(ch)
+
+            def rewards():
+                def finish():
+                    if first and ch.id == len(CHAPTERS):
+                        self.scene = Dialogue(self, [("Mama Oracle", "Tunde... you did it. All of Naija knows your name now."),
+                                                     ("Tunde", "Na the cards, Mama. And the people wey believe."),
+                                                     ("Mama Oracle", "The road never ends. Replay any chapter, or wait for new legends to rise!")],
+                                              "Epilogue", self.goto_story, "THE END... FOR NOW")
+                    else:
+                        self.goto_story()
+                self.scene = RewardScreen(self, new, ch, finish)
+            self.scene = Dialogue(self, ch.outro, ch.place, rewards, f"Chapter {ch.id} complete")
+
+        self.scene = Dialogue(self, ch.intro, ch.place, fight, f"Chapter {ch.id}: {ch.title}")
 
     def quit(self):
         self.running = False

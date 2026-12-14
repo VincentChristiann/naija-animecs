@@ -1,7 +1,7 @@
 # Naija Animecs
 
 Collectible card battler: anime-styled characters inspired by Naija culture and celebrity archetypes.
-Rarities: **Common, Rare, Epic, Unique, Legendary**. Modes: **1v1, 2v2, free-for-all** (story mode, online play coming).
+Rarities: **Common, Rare, Epic, Unique, Legendary**. Modes: **1v1, 2v2, free-for-all** ; **Story Mode** (8 chapters). Online play coming.
 
 Language: Python 3.11+. The rules engine (`naija_animecs/engine.py`) has no I/O so the terminal client,
 the pygame client, the AI, story mode and the online server all share it.
@@ -16,6 +16,13 @@ Right-click/Esc cancels, Space ends your turn. Hover a fighter to see its full c
 
 Card art is generated procedurally (naija_animecs/client/art.py). To use real illustrations,
 drop `assets/cards/<card_id>.png` (any size, ~4:3) and it is picked up automatically.
+## Story mode
+Play as Tunde through 8 chapters across Lagos, Ibadan, Abeokuta, Abuja and Eko Atlantic. You start with a
+fixed 12-card starter deck; every first-time chapter win unlocks new cards, and the game auto-builds your
+strongest legal deck. Chapters use all three modes (1v1, a 2v2 with an AI partner, a free-for-all) and
+include two bosses (extra HP / Vibes). Progress saves to `~/.naija_animecs/save.json` (override with `NAIJA_SAVE`).
+Replays give no rewards. Re-check difficulty after balance changes: `python tools/balance.py`.
+
 ## Test
     python -m unittest discover -s tests
 
@@ -29,5 +36,5 @@ drop `assets/cards/<card_id>.png` (any size, ~4:3) and it is picked up automatic
 - 2v2: seats 0&2 vs 1&3. Last team standing wins.
 
 ## Roadmap
-1. Core engine + terminal  (done)  2. Pygame client (done)  3. Story mode  4. Collection/packs/deck builder
+1. Core engine + terminal  (done)  2. Pygame client (done)  3. Story mode (done)  4. Collection/packs/deck builder
 5. Online multiplayer  6. Art/sound/polish/packaging

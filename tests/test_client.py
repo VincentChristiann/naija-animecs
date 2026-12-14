@@ -18,6 +18,9 @@ from naija_animecs.roster import CARDS
 class ClientTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        import tempfile
+        cls._tmp = tempfile.TemporaryDirectory()
+        os.environ["NAIJA_SAVE"] = os.path.join(cls._tmp.name, "save.json")
         from naija_animecs.client.app import App
         cls.app = App()
 
@@ -47,6 +50,49 @@ class ClientTests(unittest.TestCase):
                 self.tick(1, 1.0)
             self.assertTrue(b.g.over, mode)
             self.tick(2)   # draws game-over overlay
+
+    def test_story_flow_end_to_end(self):
+        """intro -> battle (bot pilots us) -> outro -> reward -> map, with save written."""
+        from naija_animecs.client.battle import Battle
+        from naija_animecs.client.story_scenes import Dialogue, RewardScreen, StoryMap
+        from naija_animecs.story import CHAPTERS
+        self.app.save.reset()
+        self.app.goto_story(); self.tick(2)
+        self.assertIsInstance(self.app.scene, StoryMap)
+        self.app.play_chapter(CHAPTERS[0])
+        self.assertIsInstance(self.app.scene, Dialogue)
+        for _ in range(10):       # click through intro
+            if not isinstance(self.app.scene, Dialogue): break
+            self.app.scene.advance(); self.tick(1)
+            self.app.scene.advance()
+        self.assertIsInstance(self.app.scene, Battle)
+        b = self.app.scene
+        b.g.players[0].is_ai = True
+        for _ in range(4000):
+            if b.g.over: break
+            self.tick(1, 1.0)
+        self.assertTrue(b.g.over)
+        if b.g.winner_team == 0:
+            b._continue()
+            self.assertIsInstance(self.app.scene, Dialogue)
+            self.app.scene.finish()
+            self.assertIsInstance(self.app.scene, RewardScreen)
+            self.tick(30)
+            self.app.scene.on_done()
+            self.assertIn(1, self.app.save.cleared)
+        else:
+            b._continue()
+            self.assertIsInstance(self.app.scene, StoryMap)
+            self.assertEqual(self.app.save.losses, 1)
+
+    def test_every_story_screen_draws(self):
+        from naija_animecs.client.story_scenes import RewardScreen
+        from naija_animecs.story import CHAPTERS
+        self.app.goto_story()
+        for ch in CHAPTERS:
+            self.app.scene.sel = ch.id; self.tick(1)
+        self.app.scene = RewardScreen(self.app, ["wizkid_sun", "nigerian_mother"], CHAPTERS[7], lambda: None)
+        self.tick(40)
 
     def test_click_deploy_and_attack(self):
         self.app.start_battle(Mode.DUEL, seed=2); b = self.app.scene

@@ -86,8 +86,8 @@ _CARDS: list[Card] = [
           mv("Ancestral Wall", "All allies gain 6 shield.", fx(K.SHIELD, 6, T.ALL_ALLIES), cost=4, cooldown=4)),
          "Elder's Wisdom", "At turn start: heal self 3.", on_turn_start=(fx(K.HEAL, 3, T.SELF),)),
     Card("wrestler_otun", "Otun Titan", "Pillar of the Ring", R.EPIC, "Wrestler", "Iron",
-         4, 48, 7, 3,
-         (mv("Powerbomb", "Deal 7 + ATK damage.", fx(K.DAMAGE, 7)),
+         4, 42, 6, 2,
+         (mv("Powerbomb", "Deal 6 + ATK damage.", fx(K.DAMAGE, 6)),
           mv("Taunting Roar", "Taunt for 2 turns, gain 6 shield.", fx(K.TAUNT, 0, T.SELF, 2), fx(K.SHIELD, 6, T.SELF), cost=2, cooldown=3),
           mv("Suplex", "Deal 6 + ATK damage and stun.", fx(K.DAMAGE, 6), fx(K.STUN, 0, T.ENEMY, 1), cost=3, cooldown=3))),
     # ---------------- UNIQUE ----------------
