@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "naija-animecs"
-version = "1.0.0"
+version = "1.1.0"
 description = "Anime-style Naija celebrity card game: duels, 2v2, free-for-all, story mode and online play"
 readme = "README.md"
 requires-python = ">=3.10"

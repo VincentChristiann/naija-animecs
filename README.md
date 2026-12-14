@@ -62,10 +62,51 @@ Two ways to play:
 
   Players type `your-host:7777` in Online Play. Open TCP 7777 in the firewall.
 
-Known limits (be aware before running a public server): there are no accounts, so names aren't unique or
-authenticated; deck *legality* is verified by the server but *card ownership* is not (collections live in local save
-files, so a modified client could claim cards it hasn't unlocked); there is no reconnect to a game in progress and no
-TLS/encryption. Fine for friends and LAN parties; a public ranked ladder would need accounts + server-side collections.
+## Accounts & server-side collections
+Log in from the main menu (top right) or Online Play. With an account, **your coins, collection, decks, story
+progress and win/loss record live in the server's database** and change only through the game rules on the server:
+
+- **Packs, selling and deck saves are server decisions.** The client can't invent cards or coins, and a deck can only
+  contain cards you own (checked on save *and* when a match starts, from the server's copy; the deck a client sends
+  is ignored).
+- **Story mode runs on the server** while you're signed in (chapter unlocks, first-clear cards and coin rewards are
+  paid by the server). **Online matches** pay coins to the winner server-side.
+- Repeatable income (match wins, story replays) is capped per account per day (`--daily-cap`, default 600 coins) so
+  bots and win-trading can't mint coins. Leaving a live match counts as a loss.
+- Your **local save is separate and untouched.** Log out to play offline; offline battles from the main menu pay no
+  coins while you're signed in. Existing local progress is *not* uploaded: a server can't verify it, so accounts
+  start with the starter collection and 200 coins.
+- Passwords are hashed with scrypt (random salt per account) and never stored; the app keeps a revocable session
+  token (30 days, hashed in the database) in your save file instead of the password. Wrong-password attempts are
+  throttled per (username, address), per username and per address. Change your password from the Account screen
+  (it signs out every other device).
+
+Server options:
+
+      python -m naija_animecs.net.server --host 0.0.0.0 --port 7777 \
+          --db /var/lib/naija/server.db     # accounts database (SQLite); default ~/.naija_animecs/server.db
+          [--require-accounts]              # no guests: everyone must log in
+          [--no-register]                   # existing accounts only
+          [--no-accounts]                   # guest play only, no database
+          [--daily-cap 600]
+          [--tls-cert cert.pem --tls-key key.pem]
+
+**Use TLS on the internet.** Without it, passwords and session tokens cross the network in plain text (the Account
+screen warns you). Give the server a certificate (for example from Let's Encrypt) and connect with `tls://your-host:7777`.
+For a self-signed certificate, point clients at it with the `NAIJA_CA_FILE=/path/to/cert.pem` environment variable:
+
+      openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 365 \
+          -subj "/CN=your-host" -addext "subjectAltName=DNS:your-host"
+
+"Start hosting on this PC" also runs an account server (database `~/.naija_animecs/hosted_server.db`), so friends can
+register on your computer. Back up the `.db` file: it *is* everyone's progress.
+
+Known limits: no password reset or email (a forgotten password means a new account unless you edit the database);
+account deletion exists in the protocol but has no button yet; one server per account (no transfers); no reconnect to
+a game already in progress; shop/deck calls wait on the network (a slow connection makes them pause briefly, deck
+edits are batched to hide this); behind a reverse proxy all players share one address, which makes the per-address
+throttles stricter; guests on a server without `--require-accounts` are only legality-checked, since their collection
+is a local file the server can't see.
 
 ## Test
     python -m unittest discover -s tests
@@ -82,3 +123,4 @@ TLS/encryption. Fine for friends and LAN parties; a public ranked ladder would n
 ## Roadmap
 1. Core engine + terminal  (done)  2. Pygame client (done)  3. Story mode (done)  4. Collection/packs/deck builder (done)
 5. Online multiplayer (done)  6. Sound, effects, settings, packaging (done - v1.0.0)
+7. Accounts + server-side collections (done - v1.1.0)

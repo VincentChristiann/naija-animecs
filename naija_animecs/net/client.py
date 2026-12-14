@@ -2,34 +2,66 @@
 construct, `send()` immediately (queued until connected), and `poll()` once per frame."""
 from __future__ import annotations
 
+import os
 import queue
 import socket
+import ssl
 import threading
 
 from .protocol import MAX_LINE, PROTOCOL, ProtocolError, decode, encode
 
 
 def parse_address(text: str, default_port=7777) -> tuple[str, int]:
+    return parse_server(text)[:2]
+
+
+def parse_server(text: str, default_port=7777) -> tuple[str, int, bool]:
+    """'host', 'host:port' or 'tls://host[:port]' -> (host, port, use_tls)."""
     text = (text or "").strip()
+    tls = text.lower().startswith("tls://")
+    if tls:
+        text = text[6:]
     if not text:
         raise ValueError("Enter a server address")
     host, sep, port = text.rpartition(":")
     if not sep:
-        return text, default_port
+        return text, default_port, tls
     if not port.isdigit() or not 0 < int(port) < 65536:
         raise ValueError("Bad port")
-    return host or "127.0.0.1", int(port)
+    return host or "127.0.0.1", int(port), tls
+
+
+def tls_context() -> ssl.SSLContext:
+    """Verifying client context. NAIJA_CA_FILE trusts a private/self-signed server certificate."""
+    ctx = ssl.create_default_context(cafile=os.environ.get("NAIJA_CA_FILE") or None)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    return ctx
+
+
+def connect_socket(host: str, port: int, tls: bool, timeout: float) -> socket.socket:
+    sock = socket.create_connection((host, port), timeout=timeout)
+    if tls:
+        try:
+            sock = tls_context().wrap_socket(sock, server_hostname=host)
+        except (ssl.SSLError, OSError):
+            sock.close(); raise
+    sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    return sock
 
 
 class NetClient:
-    def __init__(self, host: str, port: int, name: str = "Player", connect_timeout: float = 4.0):
-        self.host, self.port, self.name = host, port, name
+    def __init__(self, host: str, port: int, name: str = "Player", connect_timeout: float = 4.0,
+                 token: str | None = None, tls: bool = False):
+        self.host, self.port, self.name, self.tls = host, port, name, tls
         self.inbox: "queue.Queue[dict]" = queue.Queue()
         self.connected = False
         self.closed = False
         self._sock: socket.socket | None = None
         self._lock = threading.RLock()
-        self._pending: list[bytes] = [encode({"t": "hello", "name": name, "v": PROTOCOL})]
+        hello = {"t": "hello", "name": name, "v": PROTOCOL}
+        if token:
+            hello["token"] = token
+        self._pending: list[bytes] = [encode(hello)]
         self._timeout = connect_timeout
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
@@ -75,12 +107,11 @@ class NetClient:
 
     def _run(self):
         try:
-            sock = socket.create_connection((self.host, self.port), timeout=self._timeout)
+            sock = connect_socket(self.host, self.port, self.tls, self._timeout)
         except OSError as e:
             self._finish(f"Could not connect to {self.host}:{self.port} ({e.strerror or e})")
             return
         sock.settimeout(None)
-        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         with self._lock:
             if self.closed:
                 sock.close(); return

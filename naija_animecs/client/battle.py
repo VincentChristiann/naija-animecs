@@ -271,8 +271,8 @@ class Battle:
                 audio.play("victory" if self.g.winner_team == self.team_of(self.me) else "defeat")
             if self.coins_won is None:
                 self.coins_won = 0
-                if not self.on_finish and self.g.winner_team == self.team_of(self.me):
-                    self.coins_won = self.app.save.record_quick_win(self.mode.value)
+                if not self.on_finish and self.app.remote is None and self.g.winner_team == self.team_of(self.me):
+                    self.coins_won = self.app.save.record_quick_win(self.mode.value)     # accounts earn only from server-run matches
             return
         a = self.g.active
         if a.pid != self.last_active:

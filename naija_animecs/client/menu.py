@@ -37,11 +37,12 @@ class Menu:
                 self.buttons.append(Button((x, 250 + i * 52, w, 44), label, cb, 22, color=col))
             else:    # Settings + Quit share the last row
                 self.buttons.append(Button((x + (i - 7) * (w // 2 + 6), 250 + 7 * 52, w // 2 - 6, 42), label, cb, 18, color=col))
+        self.acct_btn = Button((T.W - 250, 56, 230, 30), "", app.goto_account, 14, color=(50, 44, 96))
         self.showcase = [CARDS["wizkid_sun"], CARDS["nigerian_mother"], CARDS["afro_beat_king"], CARDS["jagabaan_ghost"]]
 
     def handle_event(self, ev):
         if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
-            for b in self.buttons:
+            for b in self.buttons + [self.acct_btn]:
                 if b.click(ev.pos): return
 
     def update(self, dt):
@@ -69,5 +70,13 @@ class Menu:
             card = pygame.transform.rotozoom(card, -rot, 1.0)
             surf.blit(card, card.get_rect(center=(640 + i * 150, 390 + abs(i - 1.5) * 18 + bob)))
         from .deck_builder import coin_text
-        coin_text(surf, self.app.save.coins, (T.W - 20, 20), size=24)
+        coin_text(surf, self.app.profile.coins, (T.W - 20, 20), size=24)
+        a = self.app
+        if a.remote is not None:
+            self.acct_btn.label, self.acct_btn.color = f"@{a.remote.username}  (online)", (0, 100, 70)
+        elif a.save.account:
+            self.acct_btn.label, self.acct_btn.color = f"@{a.save.account['username']}  (offline)", (120, 80, 20)
+        else:
+            self.acct_btn.label, self.acct_btn.color = "Log in / Register", (50, 44, 96)
+        self.acct_btn.draw(surf, mouse)
         text(surf, f"v{__version__}", (T.W - 16, T.H - 24), 12, T.MUTED, False, "topright")

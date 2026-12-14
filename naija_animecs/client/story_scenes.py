@@ -142,7 +142,7 @@ class StoryMap:
 
     def __init__(self, app, message=""):
         self.app, self.t, self.sel, self.msg = app, 0.0, None, (message, 3.5 if message else 0)
-        self.sel = app.save.next_chapter if not app.save.complete else None
+        self.sel = app.profile.next_chapter if not app.profile.complete else None
         self.confirm_reset = 0.0
         self.start_btn = Button((T.W - 300, 650, 250, 54), "START CHAPTER", self.start, 22, color=(0, 120, 70))
         self.back_btn = Button((20, 20, 110, 38), "< Menu", app.goto_menu, 16)
@@ -157,7 +157,7 @@ class StoryMap:
 
     def start(self):
         if not self.sel: return
-        errs = self.app.save.deck_errors()
+        errs = self.app.profile.deck_errors()
         if errs:
             self.msg = (f"Your active deck isn't ready: {errs[0]}", 3.5); return
         self.app.play_chapter(CHAPTERS[self.sel - 1])
@@ -165,10 +165,10 @@ class StoryMap:
     def handle_event(self, ev):
         if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE: self.app.goto_menu()
         if ev.type != pygame.MOUSEBUTTONDOWN or ev.button != 1: return
-        if self.back_btn.click(ev.pos) or self.reset_btn.click(ev.pos) or self.deck_btn.click(ev.pos): return
+        if self.back_btn.click(ev.pos) or (self.app.remote is None and self.reset_btn.click(ev.pos)) or self.deck_btn.click(ev.pos): return
         if self.sel and self.start_btn.click(ev.pos): return
         for ch, pos in zip(CHAPTERS, self.NODE_POS):
-            if math.dist(ev.pos, pos) < 34 and self.app.save.unlocked(ch.id):
+            if math.dist(ev.pos, pos) < 34 and self.app.profile.unlocked(ch.id):
                 self.sel = ch.id; return
             if math.dist(ev.pos, pos) < 34:
                 self.msg = (f"Clear chapter {ch.id - 1} first!", 2.0)
@@ -184,7 +184,9 @@ class StoryMap:
         mouse = pygame.mouse.get_pos()
         _backdrop(surf, self.t, (18, 40, 40))
         text(surf, "THE ROAD TO LEGEND", (T.W // 2, 30), 40, (255, 215, 90), True, "center")
-        sv = self.app.save
+        sv = self.app.profile
+        if self.app.remote is not None:
+            text(surf, f"Online as @{self.app.remote.username} - chapters run on the server", (20, 740), 13, (150, 255, 170))
         text(surf, f"Cleared {len(sv.cleared)}/{len(CHAPTERS)}   |   Cards owned {sum(sv.collection.values())}   |   W {sv.wins} - L {sv.losses}",
              (T.W // 2, 72), 15, T.MUTED, False, "center")
         pts = self.NODE_POS
@@ -225,7 +227,7 @@ class StoryMap:
         # briefing panel
         if self.sel:
             self._briefing(surf, CHAPTERS[self.sel - 1], mouse)
-        self.back_btn.draw(surf, mouse); self.reset_btn.draw(surf, mouse); self.deck_btn.draw(surf, mouse)
+        self.back_btn.draw(surf, mouse); self.app.remote is None and self.reset_btn.draw(surf, mouse); self.deck_btn.draw(surf, mouse)
         if self.msg[1] > 0:
             text(surf, self.msg[0], (T.W // 2, 112), 22, (255, 210, 120), True, "center")
 
@@ -242,7 +244,7 @@ class StoryMap:
         text(surf, "Rule: " + ch.rule, (box.x + 16, box.y + 128), 13, (255, 210, 120))
         foes = ", ".join(f.name for f in ch.foes)
         text(surf, "Foes: " + foes, (box.x + 16, box.y + 152), 13, (255, 150, 150))
-        sv = self.app.save
+        sv = self.app.profile
         if ch.id in sv.cleared:
             text(surf, "Replay: no new rewards", (box.x + 16, box.bottom - 12), 12, T.MUTED, False, "bottomleft")
         else:

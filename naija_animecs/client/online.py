@@ -2,15 +2,18 @@
 from __future__ import annotations
 
 import math
+import os
 import socket
 import time
 
 import pygame
 
 from ..engine import Mode
-from ..net.client import NetClient, parse_address
+from .. import paths
+from ..net.client import NetClient, parse_address, parse_server
 from ..net.clientgame import ClientGame
 from ..net.protocol import MODES
+from ..net.remote import RemoteError
 from ..net.server import ServerThread
 from . import theme as T
 from .battle import SIDE_X, Battle
@@ -31,8 +34,9 @@ def lan_ip() -> str:
 
 
 class TextInput:
-    def __init__(self, rect, value="", max_len=40, placeholder="", upper=False):
+    def __init__(self, rect, value="", max_len=40, placeholder="", upper=False, mask=False):
         self.rect, self.value, self.max_len, self.placeholder, self.upper = pygame.Rect(rect), value, max_len, placeholder, upper
+        self.mask = mask
         self.focus = False
 
     def handle(self, ev) -> bool:
@@ -49,7 +53,7 @@ class TextInput:
         text(surf, label, (self.rect.x, self.rect.y - 20), 13, T.MUTED, True)
         rounded(surf, (14, 10, 30), self.rect, 8)
         rounded(surf, (255, 230, 120) if self.focus else (80, 70, 120), self.rect, 8, 2)
-        shown = self.value or self.placeholder
+        shown = ("*" * len(self.value) if self.mask else self.value) or self.placeholder
         r = text(surf, shown, (self.rect.x + 10, self.rect.centery), 18, T.TEXT if self.value else T.MUTED, False, "midleft")
         if self.focus and int(t * 2) % 2 == 0 and self.value:
             pygame.draw.line(surf, T.TEXT, (r.right + 2, self.rect.y + 8), (r.right + 2, self.rect.bottom - 8), 2)
@@ -94,8 +98,9 @@ class OnlineMenu(NetScene):
     def __init__(self, app, message="", bad=False):
         super().__init__(app)
         sv = app.save
-        self.name = TextInput((80, 150, 300, 42), sv.player_name, 16)
-        self.addr = TextInput((80, 230, 300, 42), sv.server, 60, "host:port")
+        self.acct = app.remote is not None         # logged in: name and server come from the account
+        self.name = TextInput((80, 150, 300, 42), app.remote.username if self.acct else sv.player_name, 16)
+        self.addr = TextInput((80, 230, 300, 42), app.remote.client.server if self.acct else sv.server, 60, "host:port  or  tls://host")
         self.code = TextInput((80, 584, 150, 42), "", 4, "CODE", upper=True)
         self.create_mode = "1v1"
         self.hosting = app.hosted is not None
@@ -113,6 +118,7 @@ class OnlineMenu(NetScene):
             b(648, "< Back", self.back, (70, 50, 60), 120, 80, 40, 16),
         ]
         self.host_btn = Button((640, 330, 360, 44), "", self.toggle_host, 17, color=(0, 100, 100))
+        self.acct_btn = Button((T.W - 300, 40, 260, 40), "", app.goto_account, 16, color=(60, 50, 110))
 
     @property
     def typing(self) -> bool:
@@ -123,7 +129,7 @@ class OnlineMenu(NetScene):
         ms = list(MODES); self.create_mode = ms[(ms.index(self.create_mode) + 1) % len(ms)]
 
     def deck_ids(self):
-        deck = self.app.save.active_deck_cards()
+        deck = self.app.profile.active_deck_cards()
         if deck is None:
             self.say("Your active deck isn't legal - fix it in Collection & Decks first.", True); return None
         return [c.id for c in deck]
@@ -131,13 +137,22 @@ class OnlineMenu(NetScene):
     def ensure_net(self) -> bool:
         if self.app.net is not None and not self.app.net.closed:
             return True
+        r = self.app.remote
         try:
-            host, port = parse_address(self.addr.value)
+            host, port, tls = parse_server(r.client.server if r else self.addr.value)
         except ValueError as e:
             self.say(str(e), True); return False
         sv = self.app.save
-        sv.player_name, sv.server = (self.name.value.strip() or "Player"), self.addr.value.strip(); sv.save()
-        self.app.net = NetClient(host, port, sv.player_name)
+        if r:
+            try:
+                r.flush()                                  # the server builds your deck from its own saved copy
+            except RemoteError as e:
+                self.say(str(e), True); return False
+            name, token = r.username, r.token
+        else:
+            name, token = (self.name.value.strip() or "Player"), None
+            sv.player_name, sv.server = name, self.addr.value.strip(); sv.save()
+        self.app.net = NetClient(host, port, name, token=token, tls=tls)
         self.say(f"Connecting to {host}:{port} ...")
         return True
 
@@ -160,12 +175,15 @@ class OnlineMenu(NetScene):
         if app.hosted:
             app.drop_net(); app.hosted.stop(); app.hosted = None; self.hosting = False
             self.say("Server stopped."); return
-        th = ServerThread("0.0.0.0", self.HOST_PORT)
+        th = ServerThread("0.0.0.0", self.HOST_PORT, db=os.path.join(paths.user_dir(), "hosted_server.db"))
         if not th.start():
             self.say(f"Couldn't start server: {th.error}", True); return
         app.hosted = th; self.hosting = True
         self.addr.value = f"127.0.0.1:{th.port}"
-        self.say(f"Hosting! Friends on your network use {lan_ip()}:{th.port}")
+        msg = f"Hosting! Friends on your network use {lan_ip()}:{th.port}"
+        if app.remote is not None:
+            msg += f" - to play on it yourself, log in to 127.0.0.1:{th.port} from Account."
+        self.say(msg)
 
     def back(self):
         self.app.drop_net(); self.app.goto_menu()
@@ -173,15 +191,21 @@ class OnlineMenu(NetScene):
     # ---- events
     def handle_event(self, ev):
         if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE: self.back(); return
-        for ti in (self.name, self.addr, self.code):
+        for ti in ((self.code,) if self.acct else (self.name, self.addr, self.code)):
             if ti.handle(ev) and ti is self.code: self.join()
         if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
-            for b in self.btns + [self.host_btn]:
+            for b in self.btns + [self.host_btn, self.acct_btn]:
                 if b.click(ev.pos): return
 
     def on_msg(self, m):
         t = m["t"]
-        if t == "welcome": self.say(f"Connected as {m['you']}.")
+        if t == "welcome":
+            if m.get("auth") == "invalid":
+                self.app.logout(); self.app.account_note = "Your session expired - log in again"
+                self.app.goto_account("Your session expired - please log in again.", True); return
+            self.say(f"Connected as {m['you']}." + (" (guest)" if self.app.remote is None and m.get("accounts") else ""))
+            if m.get("require") and self.app.remote is None:
+                self.say("This server requires an account - log in first.", True)
         elif t == "error": self.say(m["msg"], True)
         elif t == "room": self.app.scene = Lobby(self.app, m)
         elif t == "queue": self.app.scene = Queue(self.app, m)
@@ -192,7 +216,17 @@ class OnlineMenu(NetScene):
         _bg(surf, self.t)
         text(surf, "ONLINE PLAY", (80, 50), 46, (255, 215, 90), True)
         text(surf, "Real opponents. Same rules. Server checks every move.", (82, 104), 15, T.MUTED)
-        self.name.draw(surf, "YOUR NAME", self.t); self.addr.draw(surf, "SERVER ADDRESS", self.t)
+        r = self.app.remote
+        self.acct_btn.label = f"@{r.username}" if r else ("Account (offline)" if self.app.save.account else "Log in / Register")
+        self.acct_btn.draw(surf, mouse)
+        if self.acct:
+            text(surf, "PLAYING AS", (80, 130), 13, T.MUTED, True)
+            text(surf, f"@{r.username}", (80, 150), 26, T.TEXT, True)
+            text(surf, "SERVER", (80, 210), 13, T.MUTED, True)
+            text(surf, r.client.server, (80, 230), 18, T.TEXT)
+            text(surf, "Server-side deck, ownership checked", (80, 262), 13, T.MUTED)
+        else:
+            self.name.draw(surf, "YOUR NAME (GUEST)", self.t); self.addr.draw(surf, "SERVER ADDRESS", self.t)
         text(surf, "PRIVATE ROOM", (80, 476), 13, T.MUTED, True)
         text(surf, "QUICK MATCH", (80, 308), 13, T.MUTED, True)
         self.btns[4].label = {"1v1": "1v1", "2v2": "2v2", "free-for-all": "FFA"}[self.create_mode]
@@ -325,11 +359,14 @@ class Lobby(NetScene):
 class NetBattle(Battle):
     drive_bots = False
 
-    def __init__(self, app, start_msg):
+    def __init__(self, app, start_msg, on_finish=None, leave=None, label=""):
         game = ClientGame()
         game.apply(start_msg["view"], start_msg.get("log"))
         mode = Mode(start_msg.get("mode", "1v1"))
-        super().__init__(app, mode, game=game, on_finish=lambda won: app.goto_online(), label=f"Online {mode.value}")
+        super().__init__(app, mode, game=game, on_finish=on_finish or (lambda won: app.goto_online()),
+                         label=label or f"Online {mode.value}")
+        self.leave = leave or app.goto_online      # called with a message when the match is abandoned
+        self.rewards = None                        # the server's payout message (accounts only)
         self.me = start_msg["seat"]
         self.awaiting = False
         self.await_t = 0.0
@@ -369,7 +406,7 @@ class NetBattle(Battle):
             return
         if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE and not self.g.over and not (self.pending or self.sel):
             if self.esc_t > 0:
-                self.app.net.send({"t": "leave"}); self.app.goto_online("You forfeited the match."); return
+                self.app.net.send({"t": "leave"}); self.leave("You forfeited the match."); return
             self.esc_t = 2.5; self.say("Press Esc again to forfeit the match"); return
         super().handle_event(ev)
 
@@ -393,11 +430,15 @@ class NetBattle(Battle):
             if self.sel is not None and not self.g.find_fighter(self.sel): self.sel = None
             if t == "over":
                 self.coins_won = 0
-                if m.get("you_won"): self.coins_won = self.app.save.record_quick_win(self.mode.value)
-                else: self.app.save.losses += 1; self.app.save.save()
+                if self.app.remote is None:            # guests keep their local economy; accounts are paid by the server
+                    if m.get("you_won"): self.coins_won = self.app.save.record_quick_win(self.mode.value)
+                    else: self.app.save.losses += 1; self.app.save.save()
+        elif t == "rewards":
+            self.rewards = m; self.coins_won = m.get("coins", 0)
+            if self.app.remote is not None and m.get("profile"): self.app.remote.apply(m["profile"])
         elif t == "error": self.awaiting = False; self.say(m["msg"])
         elif t == "notice": self.say(m["msg"]); self.g.log.append("!! " + m["msg"])
-        elif t == "left": self.app.goto_online(m.get("reason", "Left the match"))
+        elif t == "left": self.leave(m.get("reason", "Left the match"))
         elif t == "disconnected":
             self.dead = m["reason"]; self.app.drop_net()
             self.over_btns[0].label = "Back"

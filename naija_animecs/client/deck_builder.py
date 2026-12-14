@@ -25,9 +25,12 @@ def coin_text(surf, amount, pos, anchor="topright", size=20):
 
 
 class DeckBuilder:
+    @property
+    def save(self):                 # the active profile: server copy when logged in, else the local save
+        return self.app.profile
+
     def __init__(self, app, back):
         self.app, self.back = app, back
-        self.save = app.save
         self.filter: Rarity | None = None
         self.scroll = 0
         self.toast = ("", 0.0)
@@ -60,20 +63,29 @@ class DeckBuilder:
         if n >= min(economy.MAX_COPIES, own): return self.say(f"Max {min(economy.MAX_COPIES, own)} copies (you own {own})")
         rar = sum(1 for c in cards if CARDS[c].rarity is card.rarity)
         if rar >= card.rarity.deck_limit: return self.say(f"Deck limit: {card.rarity.deck_limit} {card.rarity.value}")
-        cards.append(card.id); self.save.set_deck(self.viewing, cards); audio.play("click")
+        if self._try(self.save.set_deck, self.viewing, cards + [card.id]): audio.play("click")
 
     def remove(self, cid):
         cards = list(self.cards)
         if cid in cards:
-            cards.remove(cid); self.save.set_deck(self.viewing, cards)
+            cards.remove(cid); self._try(self.save.set_deck, self.viewing, cards)
 
     def set_active(self):
         errs = self.save.deck_errors(self.viewing)
         if errs: return self.say("Fix the deck first: " + errs[0])
-        self.save.set_active(self.viewing); self.say("Active deck set! Story and quick battles use it.")
+        if self._try(self.save.set_active, self.viewing): self.say("Active deck set! Story and quick battles use it.")
 
-    def auto(self): self.save.auto_fill(self.viewing); self.say("Filled with your strongest cards.")
-    def clear(self): self.save.set_deck(self.viewing, [])
+    def auto(self):
+        if self._try(self.save.auto_fill, self.viewing): self.say("Filled with your strongest cards.")
+
+    def clear(self): self._try(self.save.set_deck, self.viewing, [])
+
+    def _try(self, fn, *a) -> bool:
+        """Run a profile change; a refusal from the server (or no connection) becomes a toast."""
+        try:
+            fn(*a); return True
+        except ValueError as e:
+            self.say(str(e)); return False
 
     def delete(self):
         try:
@@ -120,6 +132,11 @@ class DeckBuilder:
     def update(self, dt):
         self.t += dt
         if self.toast[1] > 0: self.toast = (self.toast[0], self.toast[1] - dt)
+        err = getattr(self.save, "last_error", "")
+        if err:                                      # a background deck sync was refused: the server's copy was restored
+            self.save.last_error = ""
+            self.viewing = min(self.viewing, len(self.save.decks) - 1)
+            self.say(err)
 
     # ---- drawing
     def draw(self, surf):

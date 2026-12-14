@@ -38,7 +38,12 @@ class App:
         self._scene = None
         self.net = None            # NetClient while online
         self.hosted = None         # embedded ServerThread when hosting
+        self.remote = None         # RemoteProfile while logged in to a server account
+        self.account_note = ""     # why the account isn't active (shown on the menu / account screen)
+        self._resume = None
         self.goto_menu()
+        if self.save.account:
+            self.resume_account()
 
     @property
     def scene(self):
@@ -46,8 +51,68 @@ class App:
 
     @scene.setter
     def scene(self, scene):
+        self._flush_remote()                 # leaving a screen sends any pending deck edits
         self._scene = scene
         audio.music(MUSIC.get(type(scene).__name__, "menu") if scene is not None else None)
+
+    # ---------- accounts ----------
+    @property
+    def profile(self):
+        """The player's collection/coins/decks/progress: the server copy when logged in, else the local save."""
+        return self.remote or self.save
+
+    def _flush_remote(self):
+        if self.remote is not None:
+            try:
+                self.remote.flush()
+            except Exception as e:              # RemoteError: the server's copy has already been restored
+                self.account_note = str(e)
+
+    def resume_account(self):
+        """Re-open a saved login in the background (the menu stays usable; the account chip updates when done)."""
+        from .account import Task
+        acc = self.save.account
+        if not acc or self.remote is not None:
+            return
+        from ..net.remote import AccountClient, RemoteProfile
+
+        def work():
+            client = AccountClient(acc["server"])
+            return RemoteProfile(client, client.resume(acc["token"], acc["username"])["profile"])
+        self.account_note = "Reconnecting..."
+        self._resume = Task(work)
+
+    def _poll_resume(self):
+        t = self._resume
+        if t is None or not t.done:
+            return
+        self._resume = None
+        if t.error is None:
+            self.remote, self.account_note = t.result, ""
+            return
+        if getattr(t.error, "fatal", False):    # token expired / revoked: forget it
+            self.save.account = {}; self.save.save()
+            self.account_note = "Your session expired - log in again"
+        else:
+            self.account_note = f"Offline: {t.error}"
+
+    def set_login(self, remote, server: str):
+        self.remote, self.account_note = remote, ""
+        self.save.account = {"server": server, "username": remote.username, "token": remote.token or ""}
+        self.save.server = server
+        self.save.save()
+
+    def logout(self):
+        r, self.remote = self.remote, None
+        self.drop_net()
+        if r is not None:
+            r.client.logout()
+        self.save.account = {}; self.save.save()
+        self.account_note = ""
+
+    def goto_account(self, message="", bad=False):
+        from .account import AccountScreen
+        self.scene = AccountScreen(self, message, bad)
 
     def set_fullscreen(self, on: bool):
         self.save.set_setting("fullscreen", on)
@@ -76,7 +141,7 @@ class App:
 
     def start_battle(self, mode: Mode, seed=None):
         from .battle import Battle
-        self.scene = Battle(self, mode, seed, player_deck=self.save.active_deck_cards())
+        self.scene = Battle(self, mode, seed, player_deck=self.profile.active_deck_cards())
 
     # ---------- online ----------
     def goto_online(self, message="", bad=False):
@@ -105,21 +170,33 @@ class App:
         self.scene = StoryMap(self, message)
 
     def play_chapter(self, ch: Chapter):
-        """intro dialogue -> battle -> (win) outro -> rewards -> map"""
+        """intro dialogue -> battle -> (win) outro -> rewards -> map.
+        Logged in: the battle runs on the server, which pays the rewards. Otherwise it runs locally."""
         from .battle import Battle
         from .story_scenes import Dialogue, RewardScreen
 
         def fight():
+            if self.remote is not None:
+                from .account import StoryLink
+                self.scene = StoryLink(self, ch, after)
+                return
             game = build_game(ch, self.save.collection, deck=self.save.active_deck_cards())
             self.scene = Battle(self, ch.mode, game=game, on_finish=after, label=f"Ch.{ch.id} {ch.title}")
 
-        def after(won: bool):
+        def after(won: bool, result=None):
+            """`result` is the server's rewards message for online chapters."""
+            if result is not None:
+                if result.get("profile") and self.remote is not None:
+                    self.remote.apply(result["profile"])
+                first, new, coins = bool(result.get("first")), result.get("new", []), result.get("coins", 0)
+            elif won:
+                first = ch.id not in self.save.cleared
+                new, coins = self.save.clear_chapter(ch)
             if not won:
-                self.save.record_loss()
+                if result is None:
+                    self.save.record_loss()
                 self.goto_story("Defeated! Check your deck and try again.")
                 return
-            first = ch.id not in self.save.cleared
-            new, coins = self.save.clear_chapter(ch)
 
             def rewards():
                 def finish():
@@ -141,6 +218,9 @@ class App:
     def run(self):
         while self.running:
             dt = min(0.05, self.clock.tick(T.FPS) / 1000)
+            self._poll_resume()
+            if self.remote is not None:
+                self.remote.tick()
             for ev in pygame.event.get():
                 if ev.type == pygame.QUIT:
                     self.running = False
@@ -153,7 +233,9 @@ class App:
             self.scene.update(dt)
             self.scene.draw(self.screen)
             pygame.display.flip()
+        self._flush_remote()
         self.drop_net()
+        if self.remote is not None: self.remote.client.close()
         if self.hosted: self.hosted.stop()
         audio.get().shutdown()
         pygame.quit()
@@ -164,7 +246,8 @@ def selftest() -> int:
     Used by CI and to verify packaged executables (run with SDL_VIDEODRIVER=dummy)."""
     app = App()
     audio.get().wait_ready(60)
-    steps = [app.goto_menu, app.goto_story, app.goto_shop, app.goto_decks, app.goto_online, app.goto_settings, app.goto_howto]
+    steps = [app.goto_menu, app.goto_story, app.goto_shop, app.goto_decks, app.goto_online, app.goto_account,
+             app.goto_settings, app.goto_howto]
     for go in steps:
         go()
         for _ in range(3):

@@ -47,15 +47,22 @@ def draw_pack(surf, pack, center, t=0.0, scale=1.0, shake=0.0):
 
 
 class Shop:
+    @property
+    def save(self):                 # the active profile: server copy when logged in, else the local save
+        return self.app.profile
+
     def __init__(self, app):
-        self.app, self.save, self.t = app, app.save, 0.0
+        self.app, self.t = app, 0.0
         self.toast = ("", 0.0)
         self.back_btn = Button((20, 16, 120, 40), "< Menu", app.goto_menu, 16)
         self.sell_btn = Button((T.W // 2 - 190, 660, 380, 50), "", self.sell, 17, color=(120, 80, 20))
         self.pack_rects: dict[str, pygame.Rect] = {}
 
     def sell(self):
-        gain = self.save.sell_extras()
+        try:
+            gain = self.save.sell_extras()
+        except ValueError as e:                     # server refused / unreachable
+            self.toast = (str(e), 3.0); audio.play("error"); return
         self.toast = (f"Sold duplicates for {economy.COIN} {gain}" if gain else "No duplicates to sell", 2.5)
         if gain: audio.play("coin")
 
@@ -65,7 +72,10 @@ class Shop:
             self.toast = (f"Not enough coins - win battles to earn more! (need {economy.COIN} {pack.price})", 3.0)
             audio.play("error"); return
         before = dict(self.save.collection)
-        cards = self.save.buy_pack(key)
+        try:
+            cards = self.save.buy_pack(key)
+        except ValueError as e:
+            self.toast = (str(e), 3.0); audio.play("error"); return
         self.app.scene = PackOpening(self.app, pack, cards, before)
 
     def handle_event(self, ev):
@@ -140,9 +150,12 @@ class PackOpening:
         self.btn_done = Button((T.W // 2 + 250, 660, 130, 50), "Done", app.goto_shop, 18)
 
     def again(self):
-        if self.app.save.coins >= self.pack.price:
-            before = dict(self.app.save.collection)
-            cards = self.app.save.buy_pack(self.pack.key)
+        if self.app.profile.coins >= self.pack.price:
+            before = dict(self.app.profile.collection)
+            try:
+                cards = self.app.profile.buy_pack(self.pack.key)
+            except ValueError as e:
+                self.app.goto_shop(); self.app.scene.toast = (str(e), 3.0); audio.play("error"); return
             self.app.scene = PackOpening(self.app, self.pack, cards, before)
 
     def reveal_all(self):
@@ -227,11 +240,11 @@ class PackOpening:
             self.btn_all.enabled = any(f is None for f in self.flip)
             self.btn_all.draw(surf, mouse)
             if self.all_flipped():
-                can = self.app.save.coins >= self.pack.price
+                can = self.app.profile.coins >= self.pack.price
                 self.btn_again.label = f"Open another  ({economy.COIN} {self.pack.price})"
                 self.btn_again.enabled = can
                 self.btn_again.draw(surf, mouse); self.btn_done.draw(surf, mouse)
-                coin_text(surf, self.app.save.coins, (T.W - 24, 22))
+                coin_text(surf, self.app.profile.coins, (T.W - 24, 22))
 
     def _draw_card_slot(self, surf, i, c, mouse):
         r = self.card_rect(i)
