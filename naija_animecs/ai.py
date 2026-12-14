@@ -36,17 +36,17 @@ def _score(game: Game, f: Fighter, idx: int, target: Fighter | None) -> float:
     return s - m.cost * 0.3
 
 
-def take_turn(game: Game) -> None:
-    """Play a full turn for the active player (then end it)."""
+def turn_steps(game: Game):
+    """Generator: performs the active player's turn one action at a time,
+    yielding after each so a UI can animate. Ends the turn when exhausted."""
     p = game.active
-    # deploy: most expensive affordable card first
     while len(p.board) < BOARD_SIZE:
         options = [(c.cost, c.rarity.order, i) for i, c in enumerate(p.hand) if c.cost <= p.vibes]
         if not options:
             break
         _, _, i = max(options)
-        game.play_card(i)
-    # act with each fighter
+        f = game.play_card(i)
+        yield ("play", f)
     for f in list(p.board):
         if f.acted or not f.alive:
             continue
@@ -60,20 +60,27 @@ def take_turn(game: Game) -> None:
             else:
                 cands = [None]
             for t in cands:
-                sc = _score(game, f, idx, t)
                 if kind_is_ally_pointless(m, t):
                     continue
+                sc = _score(game, f, idx, t)
                 if best is None or sc > best[0]:
                     best = (sc, idx, t)
         if best and best[0] > 0:
             try:
                 game.use_move(f.uid, best[1], best[2].uid if best[2] else None)
+                yield ("move", f)
             except GameError:
                 pass
             if game.over:
                 return
     if not game.over:
         game.end_turn()
+
+
+def take_turn(game: Game) -> None:
+    """Play a full turn for the active player (then end it)."""
+    for _ in turn_steps(game):
+        pass
 
 
 def kind_is_ally_pointless(move, target) -> bool:

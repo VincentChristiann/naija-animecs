@@ -6,9 +6,16 @@ Rarities: **Common, Rare, Epic, Unique, Legendary**. Modes: **1v1, 2v2, free-for
 Language: Python 3.11+. The rules engine (`naija_animecs/engine.py`) has no I/O so the terminal client,
 the pygame client, the AI, story mode and the online server all share it.
 
-## Play (terminal)
-    python -m naija_animecs --mode 1v1      # or 2v2 / free-for-all
-    python -m naija_animecs --mode free-for-all --watch   # bots only
+## Play
+    pip install -r requirements.txt
+    python -m naija_animecs                     # graphical client (pygame)
+    python -m naija_animecs --cli --mode 2v2    # terminal version (1v1 / 2v2 / free-for-all)
+
+Controls: click a hand card to deploy it, click your fighter then a move, then click a target.
+Right-click/Esc cancels, Space ends your turn. Hover a fighter to see its full card.
+
+Card art is generated procedurally (naija_animecs/client/art.py). To use real illustrations,
+drop `assets/cards/<card_id>.png` (any size, ~4:3) and it is picked up automatically.
 ## Test
     python -m unittest discover -s tests
 
@@ -22,5 +29,5 @@ the pygame client, the AI, story mode and the online server all share it.
 - 2v2: seats 0&2 vs 1&3. Last team standing wins.
 
 ## Roadmap
-1. Core engine + terminal  (done)  2. Pygame client  3. Story mode  4. Collection/packs/deck builder
+1. Core engine + terminal  (done)  2. Pygame client (done)  3. Story mode  4. Collection/packs/deck builder
 5. Online multiplayer  6. Art/sound/polish/packaging
