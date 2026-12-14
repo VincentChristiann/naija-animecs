@@ -1,0 +1,84 @@
+"""Heuristic AI. Picks actions for the active player; used for bots and story foes."""
+from __future__ import annotations
+
+from .cards import EffectKind as K, Target as T
+from .engine import BOARD_SIZE, Game, GameError, Fighter
+
+
+def _score(game: Game, f: Fighter, idx: int, target: Fighter | None) -> float:
+    m = f.card.moves[idx]
+    s = 0.0
+    for e in m.effects:
+        foes = game.enemies_of(f.owner)
+        allies = game.allies_of(f.owner)
+        if e.kind in (K.DAMAGE, K.TRUE_DAMAGE, K.DRAIN):
+            dmg = e.amount + (f.atk if e.kind is not K.TRUE_DAMAGE else 0)
+            if e.target is T.ENEMY and target:
+                d = max(1, dmg - (target.defense if e.kind is not K.TRUE_DAMAGE else 0))
+                s += d + (15 if d >= target.hp + target.shield else 0)
+            elif e.target in (T.ALL_ENEMIES, T.RANDOM_ENEMY):
+                s += dmg * (len(foes) if e.target is T.ALL_ENEMIES else 1) * 0.9
+        elif e.kind is K.HEAL:
+            tgts = [target] if (e.target is T.ALLY and target) else (allies if e.target is T.ALL_ALLIES else [f])
+            s += sum(min(e.amount, t.max_hp - t.hp) for t in tgts) * 0.8
+        elif e.kind is K.SHIELD:
+            s += e.amount * 0.4 * (len(allies) if e.target is T.ALL_ALLIES else 1)
+        elif e.kind is K.STUN:
+            s += 7 * (len(foes) if e.target is T.ALL_ENEMIES else 1)
+        elif e.kind is K.BURN:
+            s += e.amount * e.duration * (len(foes) if e.target is T.ALL_ENEMIES else 1) * 0.8
+        elif e.kind is K.BUFF_ATK:
+            s += e.amount * e.duration * 0.8 * (len(allies) if e.target is T.ALL_ALLIES else 1)
+        elif e.kind in (K.ENERGY, K.DRAW):
+            s += 2.5 * e.amount
+        elif e.kind is K.TAUNT:
+            s += 2
+    return s - m.cost * 0.3
+
+
+def take_turn(game: Game) -> None:
+    """Play a full turn for the active player (then end it)."""
+    p = game.active
+    # deploy: most expensive affordable card first
+    while len(p.board) < BOARD_SIZE:
+        options = [(c.cost, c.rarity.order, i) for i, c in enumerate(p.hand) if c.cost <= p.vibes]
+        if not options:
+            break
+        _, _, i = max(options)
+        game.play_card(i)
+    # act with each fighter
+    for f in list(p.board):
+        if f.acted or not f.alive:
+            continue
+        best = None
+        for idx, m in enumerate(f.card.moves):
+            if not game.can_use(f, idx):
+                continue
+            if m.needs_choice:
+                kind = next(e.target for e in m.effects if e.target in (T.ENEMY, T.ALLY))
+                cands = game.valid_targets(p.pid, kind)
+            else:
+                cands = [None]
+            for t in cands:
+                sc = _score(game, f, idx, t)
+                if kind_is_ally_pointless(m, t):
+                    continue
+                if best is None or sc > best[0]:
+                    best = (sc, idx, t)
+        if best and best[0] > 0:
+            try:
+                game.use_move(f.uid, best[1], best[2].uid if best[2] else None)
+            except GameError:
+                pass
+            if game.over:
+                return
+    if not game.over:
+        game.end_turn()
+
+
+def kind_is_ally_pointless(move, target) -> bool:
+    """Skip healing a full-health ally."""
+    if target is None:
+        return False
+    first = move.effects[0]
+    return first.kind is K.HEAL and target.hp >= target.max_hp
