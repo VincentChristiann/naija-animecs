@@ -64,10 +64,10 @@ namespace Naija.Client
         // ------------------------------------------------------------------ layout
         void BuildLayout()
         {
-            var bg = Ui.Img(root, "Arena", new Color(0.09f, 0.10f, 0.26f)); bg.rectTransform.Fill();
-            var warm = Ui.Img(root, "FoeGlow", new Color(0.55f, 0.1f, 0.2f, 0.45f), Sprites.Rounded(60), true);
+            Ui.PageBackground(root);
+            var warm = Ui.Img(root, "FoeGlow", new Color(0.75f, 0.12f, 0.2f, 0.30f), Sprites.Rounded(60), true);
             warm.rectTransform.TC(0, top - 20, 470, 260);
-            var cool = Ui.Img(root, "AllyGlow", new Color(0.05f, 0.45f, 0.4f, 0.35f), Sprites.Rounded(60), true);
+            var cool = Ui.Img(root, "AllyGlow", new Color(0.05f, 0.55f, 0.4f, 0.28f), Sprites.Rounded(60), true);
             cool.rectTransform.BC(0, 0, 470, 330);
 
             float y = top;
@@ -114,8 +114,7 @@ namespace Naija.Client
             // bottom bar
             var vb = Ui.Box(root, "Vibes", Theme.PanelDeep, Theme.Ink, 2.5f, 20);
             vb.Root.BC(-107, bottom + 12, 150, 44);
-            var bolt = Ui.Img(vb.Content, "Bolt", Theme.Vibes, Sprites.Circle()); bolt.rectTransform.TL(6, 6, 28, 28);
-            Ui.Label(bolt.transform, "V", 15, Theme.TextOnGold, TextAnchor.MiddleCenter, false);
+            Ui.Icon(vb.Content, "cur_bolt", 34).rectTransform.TL(4, 3, 34, 34);
             vibesText = Ui.Label(vb.Content, "1/1", 22, Color.white, TextAnchor.MiddleLeft);
             vibesText.rectTransform.Fill(42, 0, 6, 0);
             endTurnBtn = Ui.BtnGold(root, "End Turn", EndTurn, 190, 52, 22);
@@ -323,7 +322,9 @@ namespace Naija.Client
                     halo.transform.SetAsFirstSibling();
                 }
                 // charge ring approximated by a fill bar under the orb
-                Ui.Label(f.transform, s.Def.Icon, 26, s.Used ? new Color(1, 1, 1, 0.25f) : Theme.TextOnGold, TextAnchor.MiddleCenter, false);
+                var pic = Ui.Icon(f.transform, "pu_" + s.Def.Id, 46);
+                pic.rectTransform.Center(46, 46);
+                if (s.Used) pic.color = new Color(1, 1, 1, 0.25f); else if (!ready) pic.color = new Color(1, 1, 1, 0.6f);
                 string cap = s.Used ? "USED" : $"{s.Def.HypeCost}";
                 var capBox = Ui.Box(powerRow, "Cost", Theme.PanelDeep, Theme.Ink, 2f, 8);
                 capBox.Root.TL(cx - 28, 60, 56, 18);

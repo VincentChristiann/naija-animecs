@@ -21,6 +21,10 @@ namespace Naija.Client
         public List<string> deck = new List<string>();
         public List<PowerupLevel> powerups = new List<PowerupLevel>();
         public List<string> equipped = new List<string> { "jollof_boost", "agbada_shield", "wahala_bomb" };
+        public int pity;                 // Street pack pity counter
+        public long freePackReadyTicks;  // UTC ticks when the next free pack is available (0 = available now)
+        public int packsOpened;
+        public bool seenShop;            // clears the red pip on the Shop tab
 
         // ---- collection ----
         public int Count(string cardId) => collection.FirstOrDefault(c => c.id == cardId)?.count ?? 0;
@@ -47,6 +51,25 @@ namespace Naija.Client
         public List<PowerupSlot> BattleSlots() =>
             equipped.Where(id => Powerups.TryGet(id, out _)).Take(Game.MaxPowerups)
                     .Select(id => new PowerupSlot(Powerups.Get(id), PowerupLvl(id))).ToList();
+
+        // ---- shop ----
+        public double FreePackSecondsLeft()
+        {
+            if (freePackReadyTicks <= 0) return 0;
+            return Math.Max(0, (new DateTime(freePackReadyTicks, DateTimeKind.Utc) - DateTime.UtcNow).TotalSeconds);
+        }
+
+        public bool FreePackReady => FreePackSecondsLeft() <= 0;
+        public void StartFreePackTimer() => freePackReadyTicks = DateTime.UtcNow.AddHours(Packs.FreePackHours).Ticks;
+
+        public int SellExtras()
+        {
+            var extras = Packs.Extras(Owned());
+            int value = Packs.ExtrasValue(extras);
+            foreach (var kv in extras) { var e = collection.First(c => c.id == kv.Key); e.count -= kv.Value; }
+            naira += value;
+            return value;
+        }
 
         // ---- defaults ----
         public static SaveData Fresh()

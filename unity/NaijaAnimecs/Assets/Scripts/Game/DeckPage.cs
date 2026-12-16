@@ -6,75 +6,58 @@ using Naija.Core;
 
 namespace Naija.Client
 {
-    /// <summary>Card Vault: browse the collection and build the 12-card deck used in battle.</summary>
+    /// <summary>
+    /// Cards tab: the 12-slot battle deck on top, the whole collection below. Tap a card for its sheet; the sheet carries
+    /// the ADD / REMOVE action and, when an action is impossible, says why (deck full, copy limit, rarity cap, not owned).
+    /// </summary>
     public class DeckPage : Page
     {
-        RectTransform root, gridContent, deckContent;
-        Text deckHeader, deckStatus;
+        RectTransform root, deckPanel, gridContent;
+        Text collected;
         Rarity? filter;
-        bool inspect;
         float top, bottom;
-        readonly List<Image> chips = new List<Image>();
+        readonly List<Ui.BoxRef> chips = new List<Ui.BoxRef>();
+
+        const float PanelY = 48f, PanelH = 200f;
+        const float Tile = 54f;
 
         public override void Build(RectTransform r, float t, float b)
         {
             root = r; top = t; bottom = b;
-            var bg = Ui.Img(root, "Bg", Theme.BgApp); bg.rectTransform.Fill();
-            Header();
-            FilterRow();
-            // scrolling grid
-            var scrollRt = Ui.Node(root, "Grid");
-            scrollRt.anchorMin = new Vector2(0, 0); scrollRt.anchorMax = new Vector2(1, 1);
-            scrollRt.offsetMin = new Vector2(0, bottom + 196); scrollRt.offsetMax = new Vector2(0, -(top + 98));
-            var scroll = scrollRt.gameObject.AddComponent<ScrollRect>();
-            scroll.horizontal = false; scroll.movementType = ScrollRect.MovementType.Elastic;
-            var vp = Ui.Img(scrollRt, "Viewport", new Color(0, 0, 0, 0.01f), null, false, true);
-            vp.rectTransform.Fill(); vp.gameObject.AddComponent<RectMask2D>();
-            gridContent = Ui.Node(vp.transform, "Content");
-            gridContent.anchorMin = new Vector2(0, 1); gridContent.anchorMax = new Vector2(1, 1); gridContent.pivot = new Vector2(0.5f, 1);
-            gridContent.sizeDelta = new Vector2(0, 100);
-            var grid = gridContent.gameObject.AddComponent<GridLayoutGroup>();
-            grid.cellSize = new Vector2(112, 154); grid.spacing = new Vector2(8, 8);
-            grid.padding = new RectOffset(12, 12, 6, 12); grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount; grid.constraintCount = 3;
-            gridContent.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-            scroll.viewport = vp.rectTransform; scroll.content = gridContent;
+            Ui.PageBackground(root);
 
-            DeckPanel();
-            RefreshGrid(); RefreshDeck();
+            float chipsY = top + PanelY + PanelH + 8f;
+            float gridTop = chipsY + 40f;
+            gridContent = Ui.ScrollArea(root, gridTop, NavBar.Height(bottom) + 4, out var scroll);
+
+            Chrome.TopBar(root, top, "CARDS", false, false);
+            collected = Ui.Label(root, "", 14, Theme.TextSecondary, TextAnchor.MiddleRight, false);
+            collected.rectTransform.TR(16, top + 8, 170, 28);
+
+            deckPanel = Ui.Node(root, "DeckPanelHost");
+            deckPanel.TL(12, top + PanelY, 366, PanelH);
+            ChipRow(chipsY);
+
+            RefreshDeck();
+            RefreshGrid();
+            NavBar.Build(root, Tab.Cards, bottom);
         }
 
-        void Header()
+        // ------------------------------------------------------------------ rarity chips
+        void ChipRow(float y)
         {
-            var back = Ui.BtnBlue(root, "Back", () => app.Go(new HomePage()), 84, 40, 18);
-            ((RectTransform)back.transform).TL(12, top, 84, 40);
-            var title = Ui.Label(root, "CARD VAULT", 28, Color.white);
-            title.rectTransform.TC(0, top - 2, 200, 44);
-            var insp = Ui.Btn(root, "Inspect", Theme.PanelRaised, Theme.Ink, ToggleInspect, 84, 40, 16);
-            ((RectTransform)insp.transform).TL(294, top, 84, 40);
-            inspectLabel = insp.GetComponentInChildren<Text>();
-        }
-        Text inspectLabel;
-        void ToggleInspect()
-        {
-            inspect = !inspect;
-            inspectLabel.text = inspect ? "Inspect: ON" : "Inspect";
-            app.Toast(inspect ? "Tap a card to read its moves" : "Tap a card to add it to your deck");
-        }
-
-        void FilterRow()
-        {
-            string[] names = { "All", "Common", "Rare", "Epic", "Unique", "Legend." };
-            float w = 390f / names.Length;
+            string[] names = { "ALL", "COMMON", "RARE", "EPIC", "UNIQUE", "LEGEND" };
+            float w = (366f - 5 * 4f) / 6f;
             for (int i = 0; i < names.Length; i++)
             {
-                int idx = i;
                 Rarity? rar = i == 0 ? (Rarity?)null : (Rarity)(i - 1);
-                var col = rar.HasValue ? Theme.RarityBase(rar.Value) : Theme.Gold;
-                var chip = Ui.Box(root, "Chip " + names[i], col, Theme.Ink, 2.5f, 12);
-                chip.Root.TL(i * w + 3, top + 50, w - 6, 34);
-                Ui.Tappable(chip.Edge, () => { filter = rar; RefreshGrid(); RefreshChips(); });
-                var t = Ui.Label(chip.Content, names[i], 12, rar == Rarity.Legendary || !rar.HasValue ? Theme.TextOnGold : Color.white, TextAnchor.MiddleCenter, false, FontStyle.Bold);
-                chips.Add(chip.Edge);
+                var chip = Ui.Box(root, "Chip " + names[i], Theme.PanelDeep, Theme.Ink, 2.5f, 12);
+                chip.Root.TL(12 + i * (w + 4), y, w, 32);
+                var lbl = Ui.Label(chip.Content, names[i], 11, Color.white, TextAnchor.MiddleCenter, false);
+                lbl.rectTransform.Fill(0, 0, 0, 2);
+                var f = rar;
+                Ui.Tappable(chip.Edge, () => { filter = f; RefreshChips(); RefreshGrid(); }, false);
+                chips.Add(chip);
             }
             RefreshChips();
         }
@@ -85,110 +68,141 @@ namespace Naija.Client
             {
                 Rarity? rar = i == 0 ? (Rarity?)null : (Rarity)(i - 1);
                 bool on = filter == rar;
-                chips[i].color = on ? Color.white : Theme.Ink;
+                var col = rar.HasValue ? Theme.RarityBase(rar.Value) : Theme.Gold;
+                chips[i].Face.color = on ? col : Theme.PanelDeep;
+                chips[i].Edge.color = on ? Color.white : Theme.Ink;
+                var lbl = chips[i].Content.GetComponentInChildren<Text>();
+                lbl.color = on ? (rar.HasValue && rar.Value != Rarity.Legendary ? Color.white : Theme.TextOnGold) : Theme.TextSecondary;
             }
         }
 
-        void DeckPanel()
-        {
-            var panel = Ui.Box(root, "Deck Panel", Theme.Panel, Theme.Ink, 3f, 20);
-            var rt = panel.Root;
-            rt.anchorMin = new Vector2(0, 0); rt.anchorMax = new Vector2(1, 0); rt.pivot = new Vector2(0.5f, 0);
-            rt.offsetMin = new Vector2(6, bottom + 4); rt.offsetMax = new Vector2(-6, bottom + 4 + 186);
-            deckHeader = Ui.Label(panel.Content, "", 20, Color.white, TextAnchor.MiddleLeft);
-            deckHeader.rectTransform.TL(12, 4, 180, 30);
-            deckStatus = Ui.Label(panel.Content, "", 12, Theme.TextSecondary, TextAnchor.MiddleLeft, false, FontStyle.Bold);
-            deckStatus.rectTransform.TL(12, 32, 220, 18);
-            var auto = Ui.BtnGold(panel.Content, "Auto", () =>
-            {
-                app.Save.AutoDeck(); app.Save.Write(); RefreshGrid(); RefreshDeck(); app.Toast("Built your strongest legal deck");
-            }, 70, 38, 16);
-            ((RectTransform)auto.transform).TL(222, 8, 70, 38);
-            var clear = Ui.BtnRed(panel.Content, "Clear", () =>
-            {
-                app.Save.deck.Clear(); app.Save.Write(); RefreshGrid(); RefreshDeck();
-            }, 70, 38, 16);
-            ((RectTransform)clear.transform).TL(298, 8, 70, 38);
-
-            var scrollRt = Ui.Node(panel.Content, "DeckScroll");
-            scrollRt.TL(6, 54, 358, 120);
-            var scroll = scrollRt.gameObject.AddComponent<ScrollRect>();
-            scroll.vertical = false;
-            var vp = Ui.Img(scrollRt, "Viewport", new Color(0, 0, 0, 0.01f), null, false, true);
-            vp.rectTransform.Fill(); vp.gameObject.AddComponent<RectMask2D>();
-            deckContent = Ui.Node(vp.transform, "Content");
-            deckContent.anchorMin = new Vector2(0, 0); deckContent.anchorMax = new Vector2(0, 1); deckContent.pivot = new Vector2(0, 0.5f);
-            var hl = deckContent.gameObject.AddComponent<HorizontalLayoutGroup>();
-            hl.spacing = 4; hl.padding = new RectOffset(2, 2, 4, 4); hl.childControlWidth = false; hl.childControlHeight = false;
-            hl.childAlignment = TextAnchor.MiddleLeft;
-            deckContent.gameObject.AddComponent<ContentSizeFitter>().horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
-            scroll.viewport = vp.rectTransform; scroll.content = deckContent; scroll.movementType = ScrollRect.MovementType.Elastic;
-        }
-
-        // ---------- data -> views ----------
-        void RefreshGrid()
-        {
-            Ui.Clear(gridContent);
-            var save = app.Save;
-            var cards = Roster.All.Where(c => !filter.HasValue || c.Rarity == filter.Value)
-                .OrderBy(c => c.Rarity).ThenBy(c => c.Cost).ThenBy(c => c.Name).ToList();
-            foreach (var c in cards)
-            {
-                int owned = save.Count(c.Id);
-                int inDeck = save.deck.Count(id => id == c.Id);
-                var cell = Ui.Node(gridContent, "Cell");
-                bool locked = owned == 0;
-                bool maxed = !locked && inDeck >= System.Math.Min(2, owned);
-                var view = CardView.Build(cell, c, 108f, locked ? -1 : owned, dim: maxed, locked: locked);
-                view.TL(2, 0, CardView.W, CardView.H);
-                var card = c;
-                Ui.Tappable(view.GetComponent<Image>(), () => OnGridTap(card));
-                if (inDeck > 0)
-                {
-                    var tag = Ui.Box(view, "InDeck", Theme.Green, Theme.Ink, 2f, 10);
-                    tag.Root.TL(4, 150, 60, 22);
-                    Ui.Label(tag.Content, "IN DECK x" + inDeck, 9, Color.white, TextAnchor.MiddleCenter, false, FontStyle.Bold);
-                }
-            }
-        }
-
-        void OnGridTap(Card c)
-        {
-            var save = app.Save;
-            if (inspect) { if (save.Count(c.Id) == 0) app.Toast("Locked — win packs later to unlock"); else app.ShowCardDetail(c); return; }
-            if (save.Count(c.Id) == 0) { app.Toast("You don't own " + c.Name + " yet"); return; }
-            int inDeck = save.deck.Count(id => id == c.Id);
-            if (save.deck.Count >= Game.DeckSize) { app.Toast("Deck is full (12). Tap a card below to remove it"); return; }
-            if (inDeck >= 2 || inDeck >= save.Count(c.Id)) { app.Toast("Max 2 copies (or all you own)"); return; }
-            if (save.deck.Count(id => Roster.Get(id).Rarity == c.Rarity) >= c.Rarity.DeckLimit())
-            { app.Toast("Only " + c.Rarity.DeckLimit() + " " + c.Rarity + " allowed per deck"); return; }
-            save.deck.Add(c.Id); save.Write(); RefreshGrid(); RefreshDeck();
-        }
-
+        // ------------------------------------------------------------------ deck panel
         void RefreshDeck()
         {
             var save = app.Save;
-            Ui.Clear(deckContent);
-            var cards = save.DeckCards().OrderBy(c => c.Cost).ThenBy(c => c.Rarity).ToList();
-            foreach (var c in cards)
-            {
-                var cell = Ui.Node(deckContent, "Slot");
-                cell.sizeDelta = new Vector2(70, 106);
-                var v = CardView.Build(cell, c, 68f);
-                v.TL(0, 0, CardView.W, CardView.H);
-                var card = c;
-                Ui.Tappable(v.GetComponent<Image>(), () =>
-                {
-                    if (inspect) { app.ShowCardDetail(card); return; }
-                    int i = save.deck.IndexOf(card.Id); if (i >= 0) save.deck.RemoveAt(i);
-                    save.Write(); RefreshGrid(); RefreshDeck();
-                });
-            }
+            Ui.Clear(deckPanel);
+            var panel = Ui.Box(deckPanel, "Deck", Theme.Panel, Theme.Ink, 3f, 18);
+            panel.Root.TL(0, 0, 366, PanelH);
+
+            var cards = save.DeckCards().OrderBy(c => c.Cost).ThenBy(c => (int)c.Rarity).ToList();
             string err = Decks.Validate(cards, save.Owned());
-            deckHeader.text = $"Deck {cards.Count}/{Game.DeckSize}";
-            deckHeader.color = err == null ? Theme.Hp : Color.white;
-            deckStatus.text = err == null ? "Ready for battle  ·  tap a card to remove" : err;
-            deckStatus.color = err == null ? Theme.Hp : Theme.TextGold;
+
+            Ui.Label(panel.Content, $"DECK  {cards.Count}/{Game.DeckSize}", 20, err == null ? Theme.Hp : Color.white, TextAnchor.MiddleLeft)
+                .rectTransform.TL(12, 3, 170, 26);
+            string status = err != null ? err
+                : cards.Count == 0 ? "Tap cards below to build your deck"
+                : $"Ready  ·  avg cost {cards.Average(c => c.Cost):0.0}  ·  tap a card to remove";
+            var st = Ui.Label(panel.Content, status, 11, err == null ? Theme.TextSecondary : Theme.TextGold, TextAnchor.MiddleLeft, false);
+            st.rectTransform.TL(12, 28, 342, 16);
+
+            var auto = Ui.BtnGold(panel.Content, "AUTO", () =>
+            {
+                save.AutoDeck(); save.Write(); RefreshDeck(); RefreshGrid(); app.Toast("Built your strongest legal deck");
+            }, 62, 28, 13);
+            ((RectTransform)auto.transform).TR(76, 4, 62, 28);
+            var clear = Ui.BtnRed(panel.Content, "CLEAR", () =>
+            {
+                save.deck.Clear(); save.Write(); RefreshDeck(); RefreshGrid();
+            }, 62, 28, 13);
+            ((RectTransform)clear.transform).TR(10, 4, 62, 28);
+
+            float g = (360f - 10f - 6 * Tile) / 5f;
+            for (int i = 0; i < Game.DeckSize; i++)
+            {
+                int row = i / 6, col = i % 6;
+                float x = 8 + col * (Tile + g), yy = 48 + row * (Tile * 1.28f + 4);
+                if (i < cards.Count)
+                {
+                    var c = cards[i];
+                    var m = CardView.Mini(panel.Content, c, Tile);
+                    m.TL(x, yy, 100, 128);
+                    Hit(m, () => ShowForDeckSlot(c));
+                }
+                else
+                {
+                    var empty = Ui.Box(panel.Content, "Empty", Theme.PanelDeep, Theme.Hex("#3A5BC7"), 2f, 8);
+                    empty.Root.TL(x, yy, Tile, Tile * 1.28f);
+                    Ui.Label(empty.Content, "+", 22, Theme.Hex("#5C6A9E"), TextAnchor.MiddleCenter, false);
+                }
+            }
+            collected.text = $"{save.Owned().Count}/{Roster.All.Count} collected";
+        }
+
+        // ------------------------------------------------------------------ collection grid
+        void RefreshGrid()
+        {
+            var save = app.Save;
+            Ui.Clear(gridContent);
+            var cards = Roster.All.Where(c => !filter.HasValue || c.Rarity == filter.Value)
+                .OrderBy(c => save.Count(c.Id) == 0 ? 1 : 0)
+                .ThenByDescending(c => (int)c.Rarity).ThenBy(c => c.Cost).ThenBy(c => c.Name).ToList();
+
+            const float cellW = 116f, gap = 9f, cellH = cellW * 1.28f, pitch = cellH + 8f;
+            for (int i = 0; i < cards.Count; i++)
+            {
+                var c = cards[i];
+                int owned = save.Count(c.Id);
+                int inDeck = save.deck.Count(id => id == c.Id);
+                int col = i % 3, row = i / 3;
+                var view = CardView.Mini(gridContent, c, cellW, owned > 1 ? owned : -1, locked: owned == 0);
+                view.TL(12 + col * (cellW + gap), 6 + row * pitch, 100, 128);
+                if (inDeck > 0)
+                {
+                    var tag = Ui.Box(view, "InDeck", Theme.Green, Theme.Ink, 2f, 8);
+                    tag.Root.TL(24, 76, 72, 18);
+                    Ui.Label(tag.Content, "IN DECK" + (inDeck > 1 ? " x" + inDeck : ""), 11, Color.white, TextAnchor.MiddleCenter, false);
+                }
+                Hit(view, () => ShowForGrid(c));
+            }
+            int rows = (cards.Count + 2) / 3;
+            gridContent.sizeDelta = new Vector2(0, 6 + rows * pitch + 12);
+        }
+
+        /// <summary>Transparent tap target over a tile (Mini returns only the frame root).</summary>
+        static void Hit(RectTransform tile, System.Action onTap)
+        {
+            var hit = Ui.Img(tile, "Hit", new Color(0, 0, 0, 0.001f), null, false, true);
+            hit.rectTransform.Fill();
+            Ui.Tappable(hit, onTap);
+        }
+
+        // ------------------------------------------------------------------ card sheet + rules
+        /// <summary>null when the card can be added, otherwise the reason it cannot.</summary>
+        string WhyNot(Card c)
+        {
+            var save = app.Save;
+            if (save.Count(c.Id) == 0) return "Not owned yet. Find it in card packs.";
+            if (save.deck.Count >= Game.DeckSize) return "Deck is full. Remove a card first.";
+            int inDeck = save.deck.Count(id => id == c.Id);
+            if (inDeck >= 2) return "Max 2 copies of a card per deck.";
+            if (inDeck >= save.Count(c.Id)) return "You've used every copy you own.";
+            int cap = c.Rarity.DeckLimit();
+            if (save.deck.Count(id => Roster.Get(id).Rarity == c.Rarity) >= cap)
+                return $"Decks hold only {cap} {c.Rarity} card{(cap == 1 ? "" : "s")}.";
+            return null;
+        }
+
+        void ShowForGrid(Card c)
+        {
+            string why = WhyNot(c);
+            if (why == null) app.ShowCardDetail(c, "ADD TO DECK", () => Add(c));
+            else app.ShowCardDetail(c, null, null, false, why);
+        }
+
+        void ShowForDeckSlot(Card c) =>
+            app.ShowCardDetail(c, "REMOVE", () => Remove(c), true);
+
+        void Add(Card c)
+        {
+            if (WhyNot(c) != null) return;
+            app.Save.deck.Add(c.Id); app.Save.Write(); RefreshDeck(); RefreshGrid();
+        }
+
+        void Remove(Card c)
+        {
+            int i = app.Save.deck.IndexOf(c.Id);
+            if (i >= 0) app.Save.deck.RemoveAt(i);
+            app.Save.Write(); RefreshDeck(); RefreshGrid();
         }
     }
 }

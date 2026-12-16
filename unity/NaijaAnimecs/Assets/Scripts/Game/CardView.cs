@@ -87,6 +87,52 @@ namespace Naija.Client
             return root;
         }
 
+        /// <summary>Compact art tile for deck strips and grids: rarity frame, portrait, cost gem, optional copy count.</summary>
+        public static RectTransform Mini(Transform parent, Card c, float width, int count = -1, bool locked = false, bool dim = false)
+        {
+            float w = 100f, h = 128f;
+            var baseC = Theme.RarityBase(c.Rarity); var dark = Theme.RarityDark(c.Rarity);
+            var frame = Ui.Box(parent, "Mini: " + c.Name, baseC, Theme.Ink, 3.5f, 14);
+            var root = frame.Root;
+            root.sizeDelta = new Vector2(w, h);
+            root.localScale = Vector3.one * (width / w);
+            frame.Edge.raycastTarget = true;
+
+            var artFrame = Ui.Img(frame.Content, "Art", dark, Sprites.Rounded(9), true);
+            artFrame.rectTransform.TL(0, 0, w - 7, h - 7 - 22);
+            artFrame.gameObject.AddComponent<RectMask2D>();
+            var art = Ui.Img(artFrame.transform, "Portrait", locked ? new Color(0.1f, 0.12f, 0.25f) : Color.white, Portraits.Get(c));
+            var sp = art.sprite; float aspect = sp.rect.height / sp.rect.width;
+            var prt = art.rectTransform;
+            prt.anchorMin = new Vector2(0, 1); prt.anchorMax = new Vector2(1, 1); prt.pivot = new Vector2(0.5f, 1);
+            prt.anchoredPosition = Vector2.zero; prt.sizeDelta = new Vector2(0, (w - 7) * aspect);
+            if (locked) Ui.Label(artFrame.transform, "?", 54, new Color(1, 1, 1, 0.55f));
+            else if (Portraits.IsPlaceholder(c)) Ui.Label(artFrame.transform, c.Name.Substring(0, 1), 40, new Color(1, 1, 1, 0.9f)).rectTransform.Fill(0, 16, 0, 0);
+
+            var strip = Ui.Img(frame.Content, "Name", dark, Sprites.Rounded(6), true);
+            strip.rectTransform.TL(0, h - 7 - 22, w - 7, 22);
+            var nm = Ui.Label(strip.transform, locked ? "???" : c.Name, 13, Color.white);
+            nm.resizeTextForBestFit = true; nm.resizeTextMinSize = 8; nm.resizeTextMaxSize = 13;
+            nm.rectTransform.Fill(2, 0, 2, 0);
+
+            var gem = Ui.Box(frame.Content, "Cost", Theme.Vibes, Theme.Ink, 2.5f, 14);
+            gem.Root.TL(2, 2, 28, 28);
+            Ui.Label(gem.Content, c.Cost.ToString(), 19, Theme.TextOnGold, TextAnchor.MiddleCenter, false);
+
+            if (count > 0)
+            {
+                var badge = Ui.Box(root, "Count", Theme.Ink, Color.white, 2f, 10);
+                badge.Root.TL(w - 36, 2, 34, 22);
+                Ui.Label(badge.Content, "x" + count, 14, Color.white, TextAnchor.MiddleCenter, false);
+            }
+            if (dim)
+            {
+                var veil = Ui.Img(root, "Veil", new Color(0.04f, 0.05f, 0.14f, 0.55f), Sprites.Rounded(14), true);
+                veil.rectTransform.Fill();
+            }
+            return root;
+        }
+
         static void StatChip(Transform p, float x, float y, string label, int value, Color col)
         {
             var chip = Ui.Img(p, "Stat " + label, Theme.Panel, Sprites.Rounded(6), true);
