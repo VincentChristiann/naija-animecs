@@ -116,15 +116,36 @@ namespace Naija.Client
             parent.AddChild(tr); return tr;
         }
 
+        static ImageTexture lattice;
+        static Texture2D Lattice()
+        {
+            if (lattice != null) return lattice;
+            const int n = 56; var img = Image.CreateEmpty(n, n, false, Image.Format.Rgba8); img.Fill(new Color(0, 0, 0, 0));
+            for (int i = 0; i < n; i++)
+            {
+                int d = Mathf.Abs(i - n / 2);                                          // diamond outline
+                foreach (var (x, y) in new[] { (i, n / 2 - (n / 2 - d)), (i, n / 2 + (n / 2 - d) - 1) })
+                    if (x >= 0 && x < n && y >= 0 && y < n) img.SetPixel(x, y, new Color(1, 1, 1, 0.055f));
+            }
+            for (int c = 0; c < 4; c++) { int cx = n / 2 + (c % 2 == 0 ? 0 : 0), cy = n / 2; for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) img.SetPixel(cx + dx, cy + dy, new Color(1, 0.85f, 0.4f, 0.07f)); break; }
+            lattice = ImageTexture.CreateFromImage(img); return lattice;
+        }
+
         public static Control PageBackground(Node parent)
         {
             var host = Node(parent, "Background"); host.Fill();
             Gradient(host, Skin.BgTop, Skin.BgBottom).Fill();
-            // faint diagonal sheen so the flat blue does not feel empty
-            var sheen = Panel(host, new Color(1, 1, 1, 0.035f), null, 0, 0, false);
-            sheen.Fill(); sheen.Rotation = 0;
-            var glow = Panel(host, new Color(0.35f, 0.55f, 1f, 0.12f), null, 200, 0, false);
-            glow.TC(0, -110, 520, 380);
+            // soft warm glow low on the screen + cool glow up top: depth instead of one flat colour
+            var glowTop = Panel(host, new Color(0.55f, 0.45f, 1f, 0.16f), null, 220, 0, false); glowTop.TC(0, -150, 560, 400);
+            var glowLow = Panel(host, new Color(1f, 0.45f, 0.35f, 0.07f), null, 260, 0, false); glowLow.BC(0, -170, 620, 380);
+            // faint woven (ankara-style) lattice
+            var pat = new TextureRect { Texture = Lattice(), StretchMode = TextureRect.StretchModeEnum.Tile, MouseFilter = Control.MouseFilterEnum.Ignore, Modulate = new Color(1, 1, 1, 0.55f) };
+            host.AddChild(pat); pat.Fill();
+            // vignette keeps the eye on the middle
+            var vg = new GradientTexture2D { Fill = GradientTexture2D.FillEnum.Radial, FillFrom = new Vector2(0.5f, 0.45f), FillTo = new Vector2(1.05f, 1.0f), Width = 128, Height = 256,
+                Gradient = new Gradient { Colors = new[] { new Color(0, 0, 0, 0), new Color(0, 0, 0, 0.5f) }, Offsets = new[] { 0.45f, 1f } } };
+            var v = new TextureRect { Texture = vg, StretchMode = TextureRect.StretchModeEnum.Scale, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, MouseFilter = Control.MouseFilterEnum.Ignore };
+            host.AddChild(v); v.Fill();
             return host;
         }
 

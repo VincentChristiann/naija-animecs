@@ -54,7 +54,7 @@ namespace Naija.Core
         public bool OutOfCards => Board.Count == 0 && Hand.Count == 0 && Deck.Count == 0;
     }
 
-    public enum EventKind { Damage, Heal, Shield, Deploy, KnockOut, Powerup }
+    public enum EventKind { Damage, Heal, Shield, Deploy, KnockOut, Powerup, Move }
 
     public struct GameEvent
     {
@@ -217,6 +217,7 @@ namespace Naija.Core
             f.Cooldowns[moveIdx] = m.Cooldown;
             f.Acted = true;
             Say($"{f.Name} uses {m.Name}!");
+            Events.Add(new GameEvent { Kind = EventKind.Move, Uid = f.Uid, Amount = chosen?.Uid ?? -1, Label = m.Name });
             AddHype(p, HypePerMove);
             foreach (var e in m.Effects) Apply(p, f, e, chosen, m.Name);
             Cleanup();

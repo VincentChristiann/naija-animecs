@@ -32,6 +32,7 @@ namespace Naija.Client
         // layout
         bool multi; float bhMe = 150, bhOther = 150, rowH = 104;
         readonly Dictionary<int, Control> fighterRects = new();
+        readonly Dictionary<int, Rect2> ghosts = new();        // where each fighter was before the last redraw (K.O.ed ones are gone)
 
         OnlineMatch online; JsonObject onlineOver; bool netHooked; double leaveArmed;
         public BattlePage(OnlineMatch m) { online = m; }
@@ -258,6 +259,8 @@ namespace Naija.Client
         void Refresh()
         {
             if (g == null || !IsInstanceValid(this)) return;
+            ghosts.Clear();
+            foreach (var kv in fighterRects) if (IsInstanceValid(kv.Value)) ghosts[kv.Key] = kv.Value.GetGlobalRect();
             fighterRects.Clear();
             foreach (var p in others) RenderBoard(boardHolders[p.Pid], p);
             RenderBoard(boardHolders[me.Pid], me);
@@ -281,7 +284,7 @@ namespace Naija.Client
             var tw = hypeFill.CreateTween(); tw.TweenProperty(hypeFill, "size:x", trackW * me.Hype / Game.MaxHype, 0.25f).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
             if (g.Log.Count > logShown || logText.Text == "") { logText.Text = g.Log.Count > 0 ? g.Log[g.Log.Count - 1].Trim() : ""; logShown = g.Log.Count; }
             bool myTurn = g.Active == me && !g.Over && mode != Mode.BotTurn;
-            if (myTurn && !wasMyTurn && g.TurnNo > 1) AudioHub.Play("turn");
+            if (myTurn && !wasMyTurn) { AudioHub.Play("turn"); Fx.Banner(g.TurnNo <= 1 ? "FIGHT!" : "YOUR TURN", g.TurnNo <= 1 ? Skin.Red : Skin.Gold); }
             wasMyTurn = myTurn;
             banner.Text = online != null && !g.Over && g.Active != me ? g.Active.Name + " is playing..."
                         : me.Eliminated && !g.Over ? "You are out - watching your partner"
@@ -580,23 +583,77 @@ namespace Naija.Client
         }
 
         // ------------------------------------------------------------------ feedback
-        void ProcessEvents()
+        async void ProcessEvents()
         {
-            if (!IsInstanceValid(this)) return;
-            foreach (var e in g.Events)
+            if (!IsInstanceValid(this) || g == null) return;
+            var events = g.Events.ToList(); g.Events.Clear();
+            if (events.Count == 0) return;
+            var rects = new Dictionary<int, Control>(fighterRects); var old = new Dictionary<int, Rect2>(ghosts);
+            Rect2? Where(int uid)
             {
-                if (e.Kind == EventKind.Powerup) { FloatCenter(e.Label + "!", Skin.Hype, 28); AudioHub.Play("pack_burst"); continue; }
-                if (!fighterRects.TryGetValue(e.Uid, out var rt) || !IsInstanceValid(rt)) continue;
+                if (rects.TryGetValue(uid, out var c) && IsInstanceValid(c)) return c.GetGlobalRect();
+                return old.TryGetValue(uid, out var r) ? r : null;
+            }
+            foreach (var e in events)
+            {
+                if (!IsInstanceValid(this)) return;
                 switch (e.Kind)
                 {
-                    case EventKind.Damage: if (e.Amount > 0) { Float(rt, "-" + e.Amount, Skin.Red); Shake(rt); AudioHub.Play(e.Amount >= 12 ? "hit_big" : "hit"); } else Float(rt, "0", Colors.White); break;
-                    case EventKind.Heal: if (e.Amount > 0) { Float(rt, "+" + e.Amount, Skin.Hp); AudioHub.Play("heal"); } break;
-                    case EventKind.Shield: Float(rt, "+" + e.Amount + " SH", Skin.Vibes); AudioHub.Play("shield"); break;
-                    case EventKind.Deploy: Float(rt, "GO!", Skin.TextGold); Anim.PopIn(rt, 0f, 0.3f); AudioHub.Play("deploy"); break;
-                    case EventKind.KnockOut: AudioHub.Play("ko"); break;
+                    case EventKind.Powerup:
+                        Fx.Banner(e.Label.ToUpperInvariant() + "!", Skin.Hype, size: 34); Fx.FlashScreen(new Color(1f, 0.6f, 0.15f, 0.30f), 0.5f);
+                        Fx.Ring(new Vector2(Skin.W / 2, app.CanvasHeight * 0.5f), Skin.Hype, 30, 320, 0.6f, 7); Fx.ScreenShake(4, 0.25f);
+                        AudioHub.Play("pack_burst"); await app.Wait(0.35f); break;
+                    case EventKind.Move:
+                        {
+                            if (!rects.TryGetValue(e.Uid, out var atk) || !IsInstanceValid(atk)) break;
+                            Vector2 to = e.Amount >= 0 && Where(e.Amount) is Rect2 tr ? tr.GetCenter() : EnemyZoneCenter(atk);
+                            Fx.Lunge(atk, to);
+                            var mv = e.Label; if (!string.IsNullOrEmpty(mv)) Float(atk, mv, Colors.White, 15, -52);
+                            await app.Wait(0.16f); break;
+                        }
+                    case EventKind.Damage:
+                        {
+                            if (Where(e.Uid) is not Rect2 r) break;
+                            if (e.Amount > 0)
+                            {
+                                float power = Mathf.Clamp(e.Amount / 16f, 0f, 1f);
+                                Fx.Impact(r, power > 0.6f ? Skin.Hype : Skin.Red, power);
+                                Float(rects.GetValueOrDefault(e.Uid), "-" + e.Amount, power > 0.6f ? Skin.Hype : Skin.Red, 30 + (int)(power * 14));
+                                if (rects.TryGetValue(e.Uid, out var rt) && IsInstanceValid(rt)) Shake(rt);
+                                if (power > 0.55f) Fx.ScreenShake(3 + power * 5, 0.28f);
+                                AudioHub.Play(e.Amount >= 12 ? "hit_big" : "hit");
+                            }
+                            else { Float(rects.GetValueOrDefault(e.Uid), "BLOCKED", Skin.Def, 20); Fx.Ring(r.GetCenter(), Skin.Def, 20, 80, 0.3f); }
+                            await app.Wait(0.06f); break;
+                        }
+                    case EventKind.Heal:
+                        if (e.Amount > 0 && Where(e.Uid) is Rect2 hr)
+                        { Fx.Sparkles(hr, Skin.Hp, 12); Fx.Ring(hr.GetCenter(), Skin.Hp, 20, 90, 0.5f); Float(rects.GetValueOrDefault(e.Uid), "+" + e.Amount, Skin.Hp, 30); AudioHub.Play("heal"); }
+                        break;
+                    case EventKind.Shield:
+                        if (Where(e.Uid) is Rect2 sr)
+                        { Fx.Ring(sr.GetCenter(), Skin.Vibes, 24, 110, 0.5f, 6); Fx.Sparkles(sr, Skin.Vibes, 8); Fx.Flash(sr, new Color(0.3f, 0.9f, 1f, 0.3f), 0.35f); Float(rects.GetValueOrDefault(e.Uid), "+" + e.Amount + " SH", Skin.Vibes, 26); AudioHub.Play("shield"); }
+                        break;
+                    case EventKind.Deploy:
+                        if (rects.TryGetValue(e.Uid, out var dp) && IsInstanceValid(dp))
+                        {
+                            Fx.Drop(dp); var c = dp.GetGlobalRect().GetCenter() + new Vector2(0, dp.Size.Y * 0.3f);
+                            Fx.Burst(c, new Color(1f, 0.9f, 0.6f), 10, 70, 8, 0.45f); Fx.Ring(c, Skin.Gold, 14, 100, 0.4f, 4);
+                            AudioHub.Play("deploy");
+                        }
+                        break;
+                    case EventKind.KnockOut:
+                        if (Where(e.Uid) is Rect2 kr)
+                        {
+                            var c = kr.GetCenter();
+                            Fx.Flash(kr, new Color(1, 0.3f, 0.2f, 0.5f), 0.4f); Fx.Burst(c, Skin.Red, 26, 160, 11, 0.8f); Fx.Burst(c, Skin.Gold, 12, 110, 8, 0.7f);
+                            Fx.Ring(c, Skin.Red, 20, 160, 0.6f, 6); Fx.ScreenShake(7, 0.35f);
+                            var k = Ui.Label(app.Overlay, "K.O.!", 40, Skin.Red); k.TL(c.X - 80, c.Y - 28, 160, 56); k.PivotOffset = new Vector2(80, 28); Rise(k);
+                            AudioHub.Play("ko"); await app.Wait(0.12f);
+                        }
+                        break;
                 }
             }
-            g.Events.Clear();
         }
 
         static void Shake(Control c)
@@ -606,11 +663,18 @@ namespace Naija.Client
             tw.TweenProperty(c, "position:x", o.X, 0.04f);
         }
 
-        void Float(Control target, string text, Color col)
+        void Float(Control target, string text, Color col, int size = 30, float dy = 0f)
         {
+            if (target == null || !IsInstanceValid(target)) return;
             var center = target.GetGlobalRect().GetCenter();
-            var l = Ui.Label(app.Overlay, text, 30, col); l.TL(center.X - 60, center.Y - 22, 120, 44);
+            var l = Ui.Label(app.Overlay, text, size, col); l.TL(center.X - 70, center.Y - 22 + dy, 140, 44); l.PivotOffset = new Vector2(70, 22);
             Rise(l);
+        }
+        Vector2 EnemyZoneCenter(Control attacker)
+        {
+            bool mine = me.Board.Any(f => fighterRects.TryGetValue(f.Uid, out var r) && r == attacker);
+            var rows = (mine ? others : new List<Player> { me }).Where(p => boardHolders.ContainsKey(p.Pid)).ToList();
+            return rows.Count > 0 ? boardHolders[rows[0].Pid].GetGlobalRect().GetCenter() : attacker.GetGlobalRect().GetCenter();
         }
         void FloatCenter(string text, Color col, int size)
         {
@@ -630,7 +694,7 @@ namespace Naija.Client
         async void ShowResult()
         {
             await app.Wait(1.0f); if (!IsInstanceValid(this)) return;
-            bool win = Won; AudioHub.Music(null); AudioHub.Play(win ? "victory" : "defeat");
+            bool win = Won; AudioHub.Music(null); AudioHub.Play(win ? "victory" : "defeat"); if (win) Fx.Confetti(80);
             if (chapter != null && win) { Dialogue.Play(app, chapter.Outro, chapter.Place, () => { if (IsInstanceValid(this)) StoryResult(true); }); return; }
             if (chapter != null) { StoryResult(false); return; }
 

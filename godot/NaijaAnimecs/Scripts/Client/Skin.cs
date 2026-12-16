@@ -12,13 +12,13 @@ namespace Naija.Client
         public const float NavH = 84f;
         public const float TopBarH = 44f;
 
-        public static readonly Color BgTop = Hex("#2B4AB8"), BgBottom = Hex("#14236B");
-        public static readonly Color Panel = Hex("#2644A0"), PanelRaised = Hex("#3A5BC7"), PanelDeep = Hex("#14204F");
-        public static readonly Color Ink = Hex("#0A0F2E");
+        public static readonly Color BgTop = Hex("#42309E"), BgBottom = Hex("#130C3D");
+        public static readonly Color Panel = Hex("#30297F"), PanelRaised = Hex("#4B42B5"), PanelDeep = Hex("#17103F");
+        public static readonly Color Ink = Hex("#07041F");
 
-        public static readonly Color TextSecondary = Hex("#B9C6F2"), TextGold = Hex("#FFD65C"), TextOnGold = Hex("#3A2400");
+        public static readonly Color TextSecondary = Hex("#CBC5F7"), TextGold = Hex("#FFD65C"), TextOnGold = Hex("#3A2400");
 
-        public static readonly Color Green = Hex("#3CC15A"), GreenEdge = Hex("#1F7A35");
+        public static readonly Color Green = Hex("#2FCB6B"), GreenEdge = Hex("#177A3E");
         public static readonly Color Gold = Hex("#FFC83D"), GoldEdge = Hex("#B87800");
         public static readonly Color Blue = Hex("#3DA5FF"), BlueEdge = Hex("#1D5FB8");
         public static readonly Color Red = Hex("#FF4F4F"), RedEdge = Hex("#A82424");
