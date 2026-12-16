@@ -191,7 +191,7 @@ namespace Naija.Client
 
         async void OpenPack()
         {
-            busy = true;
+            busy = true; AudioHub.Play("pack_burst");
             var tw = flash.CreateTween(); tw.TweenProperty(flash, "color:a", 0.95f, 0.16f);
             await app.Wait(0.18f); if (!Alive) return;
             packArt.QueueFree(); packArt = null; hint.QueueFree();
@@ -236,6 +236,7 @@ namespace Naija.Client
             var t2 = holder.CreateTween(); t2.TweenProperty(holder, "scale", new Vector2(0f, 1f), 0.12f);
             await app.Wait(0.13f); if (!Alive) return;
             Ui.Clear(holder);
+            AudioHub.Play(card.Rarity switch { Rarity.Common => "flip", Rarity.Rare => "flip_rare", Rarity.Epic => "flip_epic", _ => "flip_legend" });
             var face = CardView.Build(holder, card, 220f); face.TL(10, 0, 220, 220f * CardView.H / CardView.W);
             var t3 = holder.CreateTween(); t3.TweenProperty(holder, "scale", Vector2.One, 0.2f).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
             await app.Wait(0.22f); if (!Alive) return;

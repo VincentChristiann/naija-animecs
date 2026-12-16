@@ -26,6 +26,8 @@ namespace Naija.Client
         public int packsOpened;
         public bool seenShop;
         public List<int> storyDone = new();     // cleared chapter ids
+        public float musicVol = 0.7f, sfxVol = 0.9f;
+        public bool muted, seenTutorial;
 
         // ---- collection ----
         public int Count(string id) => collection.FirstOrDefault(c => c.id == id)?.count ?? 0;

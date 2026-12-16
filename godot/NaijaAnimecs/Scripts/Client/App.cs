@@ -29,6 +29,7 @@ namespace Naija.Client
         {
             I = this;
             Save = SaveData.Load();
+            AddChild(new AudioHub());
             this.Fill();
             pageHost = new Control { MouseFilter = MouseFilterEnum.Ignore }; AddChild(pageHost); pageHost.Fill();
             Overlay = new Control { MouseFilter = MouseFilterEnum.Ignore }; AddChild(Overlay); Overlay.Fill();
@@ -63,6 +64,7 @@ namespace Naija.Client
             foreach (var c in pageHost.GetChildren()) c.QueueFree();
             foreach (var c in Overlay.GetChildren()) c.QueueFree();
             toast = null; current = page;
+            if (AudioHub.I != null) AudioHub.Music(page is BattlePage ? "battle" : "menu");
             pageHost.AddChild(page);
             page.Fill();
             page.Build(Top, Bottom);

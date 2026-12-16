@@ -227,7 +227,7 @@ namespace Naija.Client
                     else if (down)
                     {
                         down = false; Visual(false);
-                        if (mb.GlobalPosition.DistanceTo(downAt) < 14f && GetGlobalRect().HasPoint(mb.GlobalPosition)) OnPress?.Invoke();
+                        if (mb.GlobalPosition.DistanceTo(downAt) < 14f && GetGlobalRect().HasPoint(mb.GlobalPosition)) AudioHub.Play("click"); OnPress?.Invoke();
                     }
                 }
                 else if (ev is InputEventMouseMotion mm && down && mm.GlobalPosition.DistanceTo(downAt) >= 14f) { down = false; Visual(false); }

@@ -44,6 +44,7 @@ namespace Naija.Client
         void TopBar(float top, SaveData save)
         {
             var badge = Ui.Panel(this, Skin.PanelDeep, Skin.Ink, 22, 2.5f, true); badge.TL(12, top, 170, 46);
+            Ui.Tappable(badge, () => SettingsOverlay.Show(app), false);
             var face = Ui.Panel(badge, Skin.Green, Skin.Ink, 21, 2.5f, false); face.TL(2, 2, 42, 42);
             Ui.Label(face, save.playerName.Substring(0, 1).ToUpperInvariant(), 24, Colors.White).Fill(0, 0, 0, 2);
             Ui.Label(badge, save.playerName, 18, Colors.White, HorizontalAlignment.Left).TL(52, 2, 112, 24);

@@ -54,6 +54,23 @@ namespace Naija.Client
             multi = others.Count > 1;
             BuildLayout();
             Refresh();
+            if (!save.seenTutorial && chapter == null) StartTutorial();
+        }
+
+        async void StartTutorial()
+        {
+            await app.Wait(0.5f); if (!IsInstanceValid(this)) return;
+            Rect2? R(Control c) => c != null && IsInstanceValid(c) ? c.GetGlobalRect() : null;
+            var steps = new List<Tutorial.Step>
+            {
+                new() { Title = "Welcome to battle!", Text = "Knock out every enemy fighter to win. Let's take a quick tour.", Target = () => null },
+                new() { Title = "Your hand", Text = "Tap a card, then tap DEPLOY to put it on your board. Stronger cards cost more Vibes.", Target = () => R(handRow) },
+                new() { Title = "Vibes", Text = "Vibes are your energy. They refill every turn and pay for deploying and using moves.", Target = () => R(vibesText?.GetParent<Control>()) },
+                new() { Title = "Your fighters", Text = "Tap a fighter to see its moves. Each fighter can act once per turn. Moves can hit, heal, shield or stun.", Target = () => R(boardHolders[me.Pid]) },
+                new() { Title = "Hype and powerups", Text = "Acting fills the Hype meter. Spend Hype on a powerup for a big swing. Each powerup works once per battle.", Target = () => { var a = R(powerRow); var b = R(hypeFill?.GetParent<Control>()); return a.HasValue && b.HasValue ? a.Value.Merge(b.Value) : a; } },
+                new() { Title = "End your turn", Text = "Done acting? Tap END TURN. After round 14 every fighter takes growing damage, so don't stall!", Target = () => R(endTurnBtn) },
+            };
+            Tutorial.Run(app, steps, () => { app.Save.seenTutorial = true; app.Save.Write(); });
         }
 
         void BuildBlocked(string err)
@@ -178,6 +195,7 @@ namespace Naija.Client
             CallDeferred(nameof(ProcessEvents));
         }
 
+        bool wasMyTurn;
         bool Won => g.Over && g.WinnerTeam == me.Team;
 
         void RenderStatus()
@@ -189,6 +207,8 @@ namespace Naija.Client
             var tw = hypeFill.CreateTween(); tw.TweenProperty(hypeFill, "size:x", trackW * me.Hype / Game.MaxHype, 0.25f).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
             if (g.Log.Count > logShown || logText.Text == "") { logText.Text = g.Log.Count > 0 ? g.Log[g.Log.Count - 1].Trim() : ""; logShown = g.Log.Count; }
             bool myTurn = g.Active == me && !g.Over && mode != Mode.BotTurn;
+            if (myTurn && !wasMyTurn && g.TurnNo > 1) AudioHub.Play("turn");
+            wasMyTurn = myTurn;
             banner.Text = me.Eliminated && !g.Over ? "You are out - watching your partner"
                         : mode == Mode.BotTurn ? g.Active.Name + " is thinking..."
                         : mode == Mode.PickTarget ? "Pick a target (tap elsewhere to cancel)"
@@ -490,14 +510,15 @@ namespace Naija.Client
             if (!IsInstanceValid(this)) return;
             foreach (var e in g.Events)
             {
-                if (e.Kind == EventKind.Powerup) { FloatCenter(e.Label + "!", Skin.Hype, 28); continue; }
+                if (e.Kind == EventKind.Powerup) { FloatCenter(e.Label + "!", Skin.Hype, 28); AudioHub.Play("pack_burst"); continue; }
                 if (!fighterRects.TryGetValue(e.Uid, out var rt) || !IsInstanceValid(rt)) continue;
                 switch (e.Kind)
                 {
-                    case EventKind.Damage: if (e.Amount > 0) { Float(rt, "-" + e.Amount, Skin.Red); Shake(rt); } else Float(rt, "0", Colors.White); break;
-                    case EventKind.Heal: if (e.Amount > 0) Float(rt, "+" + e.Amount, Skin.Hp); break;
-                    case EventKind.Shield: Float(rt, "+" + e.Amount + " SH", Skin.Vibes); break;
-                    case EventKind.Deploy: Float(rt, "GO!", Skin.TextGold); Anim.PopIn(rt, 0f, 0.3f); break;
+                    case EventKind.Damage: if (e.Amount > 0) { Float(rt, "-" + e.Amount, Skin.Red); Shake(rt); AudioHub.Play(e.Amount >= 12 ? "hit_big" : "hit"); } else Float(rt, "0", Colors.White); break;
+                    case EventKind.Heal: if (e.Amount > 0) { Float(rt, "+" + e.Amount, Skin.Hp); AudioHub.Play("heal"); } break;
+                    case EventKind.Shield: Float(rt, "+" + e.Amount + " SH", Skin.Vibes); AudioHub.Play("shield"); break;
+                    case EventKind.Deploy: Float(rt, "GO!", Skin.TextGold); Anim.PopIn(rt, 0f, 0.3f); AudioHub.Play("deploy"); break;
+                    case EventKind.KnockOut: AudioHub.Play("ko"); break;
                 }
             }
             g.Events.Clear();
@@ -534,7 +555,7 @@ namespace Naija.Client
         async void ShowResult()
         {
             await app.Wait(1.0f); if (!IsInstanceValid(this)) return;
-            bool win = Won;
+            bool win = Won; AudioHub.Music(null); AudioHub.Play(win ? "victory" : "defeat");
             if (chapter != null && win) { Dialogue.Play(app, chapter.Outro, chapter.Place, () => { if (IsInstanceValid(this)) StoryResult(true); }); return; }
             if (chapter != null) { StoryResult(false); return; }
 

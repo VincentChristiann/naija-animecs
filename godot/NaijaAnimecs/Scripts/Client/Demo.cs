@@ -11,6 +11,7 @@ namespace Naija.Client
             var sd = System.Environment.GetEnvironmentVariable("NAIJA_STORY_DONE");   // test hook: pretend the first N chapters are cleared
             if (!string.IsNullOrEmpty(sd)) { app.Save.storyDone.Clear(); for (int i = 1; i <= int.Parse(sd); i++) app.Save.storyDone.Add(i); }
             var parts = which.Split(':'); string key = parts[0];
+            if (key != "tutorial") app.Save.seenTutorial = true;
             switch (key)
             {
                 case "shop":
@@ -22,6 +23,8 @@ namespace Naija.Client
                     if (parts.Length > 1) dp.DemoSheet(parts[1]);
                     break;
                 case "lab": app.Go(new PowerupPage()); break;
+                case "settings": app.Go(new HomePage()); SettingsOverlay.Show(app); break;
+                case "tutorial": app.Save.seenTutorial = false; app.Go(new BattlePage()); TutorialTaps(app, parts.Length > 1 ? int.Parse(parts[1]) : 0); break;
                 case "story":
                     var st = new StoryPage(); app.Go(st);
                     if (parts.Length > 2 && parts[1] == "brief") st.DemoBrief(int.Parse(parts[2]));
@@ -44,6 +47,12 @@ namespace Naija.Client
             await app.Wait(0.3f); sp.DemoOpenFree();
             await app.Wait(0.5f);
             for (int i = 0; i < taps; i++) { sp.Ceremony.OnTap(); await app.Wait(1.3f); }
+        }
+
+        static async void TutorialTaps(App app, int n)
+        {
+            await app.Wait(1.2f);
+            for (int i = 0; i < n; i++) { Tutorial.DemoAdvance?.Invoke(); await app.Wait(0.5f); }
         }
 
         static async void StoryTaps(App app, int n, float first = 0.6f)
