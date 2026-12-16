@@ -51,3 +51,32 @@ The app reads `NAIJA_PAGE` (`home`, `shop`, `shop:free:2`, `cards`, `cards:<card
 `battle:sheet`, `battle:round`, `story`, `story:brief:<1-8>`, `story:dlg:<1-8>:<taps>`, `battle:story:<1-8>[:deploy|round|win|lose]`;
 `NAIJA_STORY_DONE=<n>` pretends the first n chapters are cleared) and `NAIJA_SHOT=<file.png>` (+ `NAIJA_WAIT` seconds): it opens that screen, saves a
 screenshot and quits. Under Linux: `xvfb-run -a godot --rendering-driver opengl3 --path godot/NaijaAnimecs`.
+
+## Online play (v0.3)
+
+Online is a separate **server** (`godot/Server`) that runs the same rules as the game (it compiles the same `Core` code),
+so every move is checked by the server and nobody can fake a collection. Accounts, collections, Naira, packs, decks and
+powerup levels all live on the server while you are logged in.
+
+### Run a server
+```bash
+cd godot/Server
+dotnet run -- --port 7777            # data is saved to naija_accounts.json next to where you run it
+```
+Options: `--host`, `--port`, `--data <file>`, `--tls-pfx cert.pfx --tls-password pw`. Back up the `.json` file: it is everyone's progress.
+For anything beyond a LAN, use TLS (otherwise passwords cross the network in plain text), and give players `tls://yourhost:7777`.
+
+### Play
+Home screen > **ONLINE**. Enter the server address (`host:port`, or `tls://host:port`), register or log in.
+- **Quick match** (1v1, 2v2, free-for-all): waits for real players; bots join after ~12 s, or tap *Play vs bots now*.
+- **Rooms**: Create room > share the 4-letter code > friends tap Join > host taps Start (bots fill empty seats).
+- A match with 2+ real players is *rated* (Naira + trophies). Matches with bots are practice and pay nothing.
+- Turns last 60 s; if you time out a bot plays the turn, after 3 misses a bot takes your seat. Quit with X twice.
+- While logged in the Shop, Cards and Lab use your **server** profile; Story mode and offline battles stay on your offline save
+  (log out to play them).
+
+### Check the server without the game
+`python3 Server/tools/smoke_test.py <port>` registers accounts and plays real games over the wire (needs Python 3 only).
+
+### Known limits
+No password reset or email, no spectating, no reconnecting into a running match (a bot keeps your seat), one live device per account.

@@ -94,6 +94,11 @@ namespace Naija.Core
             StartTurn();
         }
 
+        /// <summary>Rebuilds a game from a server snapshot (online play). Nothing is dealt or shuffled.</summary>
+        public static Game FromState(List<Player> players, int current, int turnNo, int winnerTeam) => new Game(players, current, turnNo, winnerTeam);
+        Game(List<Player> players, int current, int turnNo, int winnerTeam)
+        { Rng = new Random(); Players = players; Current = current; TurnNo = turnNo; WinnerTeam = winnerTeam; }
+
         public static Game NewDuel(string you, string foe, List<Card> yourDeck, List<Card> foeDeck,
                                    List<PowerupSlot> yourPowerups = null, List<PowerupSlot> foePowerups = null,
                                    int? seed = null)

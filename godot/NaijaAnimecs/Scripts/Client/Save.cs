@@ -27,6 +27,8 @@ namespace Naija.Client
         public bool seenShop;
         public List<int> storyDone = new();     // cleared chapter ids
         public float musicVol = 0.7f, sfxVol = 0.9f;
+        public string serverAddr = "127.0.0.1:7777", authToken, authUser;   // online login (kept in the local save only)
+        [System.Text.Json.Serialization.JsonIgnore] public Action OnWrite;   // set on the online profile: pushes decks to the server instead of writing a file
         public bool muted, seenTutorial;
 
         // ---- collection ----
@@ -143,6 +145,7 @@ namespace Naija.Client
 
         public void Write()
         {
+            if (OnWrite != null) { OnWrite(); return; }
             try
             {
                 var tmp = Real + ".tmp";

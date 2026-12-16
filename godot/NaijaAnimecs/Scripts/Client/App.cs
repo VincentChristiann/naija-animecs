@@ -19,7 +19,10 @@ namespace Naija.Client
     public partial class App : Control
     {
         public static App I;
-        public SaveData Save;
+        public SaveData Local;
+        /// <summary>The profile in use: the server profile while logged in, otherwise the offline save.</summary>
+        public SaveData Save => Online?.Profile ?? Local;
+        public Naija.Net.Online Online;
         public Control Overlay { get; private set; }
         public float CanvasHeight => Size.Y;
         public float Top = 12f, Bottom = 0f;
@@ -28,7 +31,8 @@ namespace Naija.Client
         public override void _Ready()
         {
             I = this;
-            Save = SaveData.Load();
+            Local = SaveData.Load();
+            Online = new Naija.Net.Online(this);
             AddChild(new AudioHub());
             this.Fill();
             pageHost = new Control { MouseFilter = MouseFilterEnum.Ignore }; AddChild(pageHost); pageHost.Fill();
@@ -37,9 +41,12 @@ namespace Naija.Client
             ComputeInsets();
             GetViewport().SizeChanged += () => { if (current != null) Go(NewSame(current)); };
             Start();
+            if (System.Environment.GetEnvironmentVariable("NAIJA_PAGE") == null) Online.TryResume();
         }
 
         static Page NewSame(Page p) => p.Clone();
+
+        public override void _Process(double delta) => Online?.Pump();
 
         void ComputeInsets()
         {

@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Naija.Core;
+using Naija.Net;
+using System.Text.Json.Nodes;
 
 namespace Naija.Client
 {
@@ -31,14 +33,25 @@ namespace Naija.Client
         bool multi; float bhMe = 150, bhOther = 150, rowH = 104;
         readonly Dictionary<int, Control> fighterRects = new();
 
+        OnlineMatch online; JsonObject onlineOver; bool netHooked; double leaveArmed;
+        public BattlePage(OnlineMatch m) { online = m; }
         public BattlePage() { }
         public BattlePage(Chapter ch) { chapter = ch; }
-        public override Page Clone() => new BattlePage(chapter);
+        public override Page Clone() => online != null ? new BattlePage(online) : new BattlePage(chapter);
 
         public override void Build(float t, float b)
         {
             top = t; bottom = b;
             var save = app.Save;
+            if (online != null)
+            {
+                ApplyState(online.Latest ?? online.FirstState);
+                app.Online.Message += OnNet; netHooked = true;
+                multi = others.Count > 1;
+                BuildLayout(); Refresh();
+                var tick = new Godot.Timer { WaitTime = 0.5, Autostart = true }; AddChild(tick); tick.Timeout += () => { if (roundText != null && g != null) roundText.Text = RoundText(); };
+                return;
+            }
             var err = Decks.Validate(save.DeckCards(), save.Owned());
             if (err != null) { BuildBlocked(err); return; }
 
@@ -72,6 +85,61 @@ namespace Naija.Client
             };
             Tutorial.Run(app, steps, () => { app.Save.seenTutorial = true; app.Save.Write(); });
         }
+
+        public override void _ExitTree() { if (netHooked) app.Online.Message -= OnNet; }
+
+        // ------------------------------------------------------------------ online
+        void ApplyState(JsonObject m)
+        {
+            var ng = OnlineView.ToGame(m["view"].AsObject());
+            ng.Log.AddRange(online.Log); ng.Events.AddRange(OnlineView.Events(m["events"]));
+            g = ng; me = g.Players[online.Seat];
+            var order = new List<Player>();
+            for (int i = 1; i < g.Players.Count; i++) order.Add(g.Players[(online.Seat + i) % g.Players.Count]);
+            others = order; foe = others.FirstOrDefault(p => p.Team != me.Team) ?? others[0];
+        }
+
+        void OnNet(JsonObject m)
+        {
+            if (!IsInstanceValid(this) || IsQueuedForDeletion()) return;
+            switch ((string)m["t"])
+            {
+                case "state":
+                    online.Note(m); ApplyState(m);
+                    if (mode != Mode.Over) { mode = Mode.Idle; selectedHand = -1; targetUids.Clear(); pendingFighter = null; pendingMove = -1; pendingPower = -1; Ui.Clear(sheetHolder); }
+                    Refresh(); break;
+                case "over": onlineOver = m; break;
+                case "left": app.Go(new OnlinePage()); break;
+                case "_closed": app.Go(new OnlinePage()); break;
+            }
+        }
+
+        string RoundText()
+        {
+            int round = (g.TurnNo - 1) / g.Players.Count + 1;
+            return online == null ? "Round " + round : "R" + round + (g.Active == me && !g.Over ? "  ·  " + (int)Math.Ceiling(online.SecondsLeft) + "s" : "");
+        }
+
+        // one place that either applies an action locally or sends it to the server
+        void DoPlay(int i)
+        {
+            if (online == null) { g.PlayCard(i); return; }
+            if (!g.CanPlay(i)) throw new GameError("Not enough Vibes, or your board is full");
+            online.Send(new GameAction { Kind = ActionKind.Play, Index = i });
+        }
+        void DoMove(int uid, int idx, int? tg)
+        {
+            if (online == null) { g.UseMove(uid, idx, tg); return; }
+            var f = g.Find(uid); if (f == null || !g.CanUse(f, idx)) throw new GameError("That move isn't available right now");
+            online.Send(new GameAction { Kind = ActionKind.Move, FighterUid = uid, MoveIdx = idx, TargetUid = tg });
+        }
+        void DoPower(int slot, int? tg)
+        {
+            if (online == null) { g.UsePowerup(slot, tg); return; }
+            if (!g.CanUsePowerup(slot)) throw new GameError("Powerup isn't ready");
+            online.Send(new GameAction { Kind = ActionKind.Powerup, Index = slot, TargetUid = tg });
+        }
+        void DoEnd() { if (online == null) g.EndTurn(); else online.Send(GameAction.End()); }
 
         void BuildBlocked(string err)
         {
@@ -177,6 +245,12 @@ namespace Naija.Client
         void LeaveBattle()
         {
             if (mode == Mode.Over) return;
+            if (online != null)
+            {
+                double now = Time.GetTicksMsec() / 1000.0;
+                if (now - leaveArmed > 3) { leaveArmed = now; app.Toast(online.Rated ? "Tap X again to forfeit (counts as a loss)" : "Tap X again to leave the match"); return; }
+                online.Leave(); app.Go(new OnlinePage()); return;
+            }
             if (chapter != null) app.Go(new StoryPage()); else app.Go(new HomePage());
         }
 
@@ -190,7 +264,7 @@ namespace Naija.Client
             RenderHand(); RenderPowerups(); RenderStatus();
             bool out_ = me.Eliminated && !g.Players.Any(p => p.Team == me.Team && !p.Eliminated);   // free-for-all: you are out
             if ((g.Over || out_) && mode != Mode.Over) { mode = Mode.Over; ShowResult(); }
-            else if (!g.Over && g.Active.Pid != me.Pid && mode != Mode.Over && !botRunning) BotTurn();
+            else if (online == null && !g.Over && g.Active.Pid != me.Pid && mode != Mode.Over && !botRunning) BotTurn();
             // events need on-screen rects, so wait one frame for layout
             CallDeferred(nameof(ProcessEvents));
         }
@@ -201,7 +275,7 @@ namespace Naija.Client
         void RenderStatus()
         {
             int round = (g.TurnNo - 1) / g.Players.Count + 1;
-            roundText.Text = "Round " + round;
+            roundText.Text = RoundText();
             vibesText.Text = me.Vibes + "/" + me.MaxVibes;
             hypeValue.Text = me.Hype.ToString();
             var tw = hypeFill.CreateTween(); tw.TweenProperty(hypeFill, "size:x", trackW * me.Hype / Game.MaxHype, 0.25f).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
@@ -209,7 +283,8 @@ namespace Naija.Client
             bool myTurn = g.Active == me && !g.Over && mode != Mode.BotTurn;
             if (myTurn && !wasMyTurn && g.TurnNo > 1) AudioHub.Play("turn");
             wasMyTurn = myTurn;
-            banner.Text = me.Eliminated && !g.Over ? "You are out - watching your partner"
+            banner.Text = online != null && !g.Over && g.Active != me ? g.Active.Name + " is playing..."
+                        : me.Eliminated && !g.Over ? "You are out - watching your partner"
                         : mode == Mode.BotTurn ? g.Active.Name + " is thinking..."
                         : mode == Mode.PickTarget ? "Pick a target (tap elsewhere to cancel)"
                         : mode == Mode.PickPowerupTarget ? "Pick a fighter that already acted" : "";
@@ -389,7 +464,7 @@ namespace Naija.Client
         void DeploySelected()
         {
             if (!MyInput()) return;
-            try { g.PlayCard(selectedHand); selectedHand = -1; } catch (GameError e) { app.Toast(e.Message); return; }
+            try { DoPlay(selectedHand); selectedHand = -1; } catch (GameError e) { app.Toast(e.Message); return; }
             Refresh();
         }
 
@@ -399,7 +474,7 @@ namespace Naija.Client
             var f = g.Find(uid); if (f == null) return;
             if ((mode == Mode.PickTarget || mode == Mode.PickPowerupTarget) && targetUids.Contains(uid))
             {
-                try { if (mode == Mode.PickTarget) g.UseMove(pendingFighter.Uid, pendingMove, uid); else g.UsePowerup(pendingPower, uid); }
+                try { if (mode == Mode.PickTarget) DoMove(pendingFighter.Uid, pendingMove, uid); else DoPower(pendingPower, uid); }
                 catch (GameError e) { app.Toast(e.Message); }
                 CancelPick(); Refresh(); return;
             }
@@ -425,7 +500,7 @@ namespace Naija.Client
                 if (ok.Count == 0) { app.Toast("No fighter has acted yet"); return; }
                 mode = Mode.PickPowerupTarget; pendingPower = slot; targetUids = new HashSet<int>(ok.Select(f => f.Uid)); Refresh(); return;
             }
-            try { g.UsePowerup(slot); } catch (GameError e) { app.Toast(e.Message); }
+            try { DoPower(slot, null); } catch (GameError e) { app.Toast(e.Message); }
             Refresh();
         }
 
@@ -469,10 +544,10 @@ namespace Naija.Client
         {
             Ui.Clear(sheetHolder);
             var m = f.Card.Moves[idx];
-            if (!m.NeedsChoice) { try { g.UseMove(f.Uid, idx, null); } catch (GameError e) { app.Toast(e.Message); } Refresh(); return; }
+            if (!m.NeedsChoice) { try { DoMove(f.Uid, idx, null); } catch (GameError e) { app.Toast(e.Message); } Refresh(); return; }
             var legal = g.ValidTargets(me.Pid, m.ChoiceKind);
             if (legal.Count == 0) { app.Toast("No valid targets"); return; }
-            if (legal.Count == 1) { try { g.UseMove(f.Uid, idx, legal[0].Uid); } catch (GameError e) { app.Toast(e.Message); } Refresh(); return; }
+            if (legal.Count == 1) { try { DoMove(f.Uid, idx, legal[0].Uid); } catch (GameError e) { app.Toast(e.Message); } Refresh(); return; }
             mode = Mode.PickTarget; pendingFighter = f; pendingMove = idx; targetUids = new HashSet<int>(legal.Select(x => x.Uid)); Refresh();
         }
 
@@ -480,9 +555,9 @@ namespace Naija.Client
         {
             if (!MyInput()) return;
             CancelPick(); selectedHand = -1;
-            try { g.EndTurn(); } catch (GameError e) { app.Toast(e.Message); return; }
+            try { DoEnd(); } catch (GameError e) { app.Toast(e.Message); return; }
             Refresh();
-            if (!g.Over) BotTurn();
+            if (!g.Over && online == null) BotTurn();
         }
 
         async void BotTurn()
@@ -560,6 +635,9 @@ namespace Naija.Client
             if (chapter != null) { StoryResult(false); return; }
 
             int naira = win ? 60 : 15, trophies = win ? 25 : -10;
+            bool noPay = false;
+            if (online != null) { naira = (int?)onlineOver?["naira"] ?? 0; trophies = (int?)onlineOver?["trophies"] ?? 0; rewarded = true; noPay = naira == 0 && trophies == 0; }
+            else if (app.Online.LoggedIn) { naira = 0; trophies = 0; rewarded = true; noPay = true; }   // practice battles never touch a server profile
             if (!rewarded)
             {
                 rewarded = true; var s = app.Save;
@@ -571,11 +649,15 @@ namespace Naija.Client
             var box = Ui.Panel(scrim, Skin.Panel, win ? Skin.Gold : Skin.Red, 24, 4f, true, win ? Skin.A(Skin.Gold, 0.5f) : null); box.Center(330, 350, 0, 10);
             Ui.Label(box, win ? "VICTORY!" : "DEFEAT", 48, win ? Skin.TextGold : Skin.Red).TL(0, 18, 330, 64);
             Ui.Label(box, win ? "You beat " + foe.Name : foe.Name + " wins this one", 17, Skin.TextSecondary, HorizontalAlignment.Center, false).TL(0, 84, 330, 24);
-            var nb = Ui.Panel(box, Skin.PanelDeep, Skin.Ink, 16, 2.5f, false); nb.TL(75, 118, 180, 40);
-            Ui.Icon(nb, "cur_naira", 36).TL(4, 2, 36, 36);
-            Ui.Label(nb, "+" + naira, 24, Skin.Naira).TL(40, 0, 136, 38);
-            Ui.Label(box, (trophies >= 0 ? "+" : "") + trophies + " trophies", 20, Colors.White).TL(0, 164, 330, 28);
-            Ui.BtnPrimary(box, "Rematch", () => app.Go(new BattlePage()), 280, 54, 24).TL(25, 208, 280, 54);
+            if (noPay) Ui.Paragraph(box, "Practice match: no rewards. Rated matches against real players pay Naira and trophies.", 14, Skin.TextSecondary, HorizontalAlignment.Center).TL(24, 118, 282, 70);
+            else
+            {
+                var nb = Ui.Panel(box, Skin.PanelDeep, Skin.Ink, 16, 2.5f, false); nb.TL(75, 118, 180, 40);
+                Ui.Icon(nb, "cur_naira", 36).TL(4, 2, 36, 36);
+                Ui.Label(nb, "+" + naira, 24, Skin.Naira).TL(40, 0, 136, 38);
+                Ui.Label(box, (trophies >= 0 ? "+" : "") + trophies + " trophies", 20, Colors.White).TL(0, 164, 330, 28);
+            }
+            Ui.BtnPrimary(box, online != null ? "Play again" : "Rematch", () => { if (online != null) app.Go(new OnlinePage()); else app.Go(new BattlePage()); }, 280, 54, 24).TL(25, 208, 280, 54);
             Ui.BtnBlue(box, "Home", () => app.Go(new HomePage()), 135, 44, 18).TL(25, 276, 135, 44);
             Ui.BtnGold(box, "Lab", () => app.Go(new PowerupPage()), 135, 44, 18).TL(170, 276, 135, 44);
             Anim.PopIn(box, 0f, 0.3f);
@@ -675,6 +757,28 @@ namespace Naija.Client
             foreach (var p in losers) { p.Board.Clear(); p.Hand.Clear(); p.Deck.Clear(); }
             try { g.EndTurn(); } catch (GameError) { }
             Refresh();
+        }
+        /// <summary>Test hook: plays this seat with the built-in bot logic (online or offline) so a whole game can run unattended.</summary>
+        public async void DemoAuto()
+        {
+            while (IsInstanceValid(this))
+            {
+                await app.Wait(0.7f);
+                if (g == null || g.Over || mode == Mode.Over || g.Active != me) continue;
+                var a = Ai.Next(g);
+                try
+                {
+                    switch (a.Kind)
+                    {
+                        case ActionKind.Play: DoPlay(a.Index); break;
+                        case ActionKind.Move: DoMove(a.FighterUid, a.MoveIdx, a.TargetUid); break;
+                        case ActionKind.Powerup: DoPower(a.Index, a.TargetUid); break;
+                        default: DoEnd(); break;
+                    }
+                }
+                catch (GameError) { try { DoEnd(); } catch (GameError) { } }
+                if (online == null) Refresh();
+            }
         }
         public void DemoOpenSheet() { if (me.Board.Count > 0) OpenMoveSheet(me.Board[0]); }
         public void DemoSelectHand() { selectedHand = 0; Refresh(); }

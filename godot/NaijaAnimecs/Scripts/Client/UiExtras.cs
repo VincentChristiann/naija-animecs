@@ -36,6 +36,20 @@ namespace Naija.Client
         }
 
         /// <summary>Small padlock drawn from shapes (the display font has no lock glyph).</summary>
+        /// <summary>Single-line text field in the game's style (set secret for passwords).</summary>
+        public static LineEdit Input(Node parent, string placeholder, bool secret)
+        {
+            var le = new LineEdit { PlaceholderText = placeholder, Secret = secret, MaxLength = 64, ContextMenuEnabled = false, VirtualKeyboardEnabled = true };
+            le.AddThemeFontOverride("font", Body); le.AddThemeFontSizeOverride("font_size", 18);
+            le.AddThemeColorOverride("font_color", Colors.White); le.AddThemeColorOverride("font_placeholder_color", Skin.TextSecondary);
+            le.AddThemeColorOverride("caret_color", Skin.TextGold); le.AddThemeColorOverride("font_selected_color", Colors.White);
+            StyleBoxFlat Box(Color fill, Color border) => new StyleBoxFlat { BgColor = fill, BorderColor = border, CornerRadiusBottomLeft = 12, CornerRadiusBottomRight = 12, CornerRadiusTopLeft = 12, CornerRadiusTopRight = 12,
+                BorderWidthBottom = 3, BorderWidthTop = 3, BorderWidthLeft = 3, BorderWidthRight = 3, ContentMarginLeft = 12, ContentMarginRight = 12 };
+            le.AddThemeStyleboxOverride("normal", Box(Skin.PanelDeep, Skin.Ink));
+            le.AddThemeStyleboxOverride("focus", Box(Skin.PanelDeep, Skin.Gold));
+            parent.AddChild(le); return le;
+        }
+
         public static Control Lock(Node parent, float size, Color color)
         {
             var holder = Node(parent, "Lock"); holder.TL(0, 0, size, size);

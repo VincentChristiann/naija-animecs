@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Naija.Core;
+using Naija.Net;
+using System.Text.Json.Nodes;
 
 namespace Naija.Client
 {
@@ -19,10 +21,38 @@ namespace Naija.Client
         public ShopPage(bool openFree) { openFreeOnStart = openFree; }
         internal PackCeremony Ceremony;
         public void DemoOpenFree() => OpenFree();
+        bool netHooked, waiting; Dictionary<string, int> beforeOwned; PackDef pendingDef;
+        public override void _ExitTree() { if (netHooked) app.Online.Message -= OnNet; }
+
+        // While logged in, the server rolls packs and holds the collection; this page only asks and then shows what came back.
+        void OnNet(JsonObject m)
+        {
+            if (!IsInstanceValid(this) || IsQueuedForDeletion()) return;
+            switch ((string)m["t"])
+            {
+                case "pack":
+                    {
+                        waiting = false;
+                        var cards = m["cards"].AsArray().Select(x => (string)x).ToList();
+                        var fresh = new HashSet<string>(cards.Where(id => !beforeOwned.ContainsKey(id)));
+                        Chrome.Sync(head);
+                        Ceremony = new PackCeremony(app, pendingDef, cards, fresh, () => app.Go(new ShopPage())); Ceremony.Start(); break;
+                    }
+                case "sold": app.Toast("Sold spare cards for " + ((int)m["naira"]).ToString("N0") + " Naira"); app.Go(new ShopPage()); break;
+                case "error": waiting = false; break;
+            }
+        }
+        void ServerBuy(PackDef def)
+        {
+            if (waiting) return;
+            if (def.Price > app.Save.naira) { app.Toast("Not enough Naira. Win battles to earn more."); return; }
+            waiting = true; beforeOwned = app.Save.Owned(); pendingDef = def; app.Online.BuyPack(def.Id);
+        }
 
         public override void Build(float top, float bottom)
         {
             app.Save.seenShop = true; app.Save.Write();
+            if (app.Online.LoggedIn) { app.Online.Message += OnNet; netHooked = true; }
             Ui.PageBackground(this);
             var content = Ui.ScrollArea(this, top + 52, NavBar.Height(bottom) + 4, out var sc);
 
@@ -96,6 +126,7 @@ namespace Naija.Client
         // ------------------------------------------------------------------ actions
         void Sell()
         {
+            if (app.Online.LoggedIn) { app.Online.SellExtras(); return; }
             int got = app.Save.SellExtras();
             if (got <= 0) return;
             app.Save.Write(); app.Toast("Sold spare cards for " + got.ToString("N0") + " Naira"); app.Go(new ShopPage());
@@ -103,6 +134,7 @@ namespace Naija.Client
 
         void Buy(PackDef def)
         {
+            if (app.Online.LoggedIn) { ServerBuy(def); return; }
             var save = app.Save;
             if (save.naira < def.Price) { app.Toast("Not enough Naira. Win battles to earn more."); return; }
             save.naira -= def.Price;
@@ -115,6 +147,7 @@ namespace Naija.Client
         {
             var save = app.Save;
             if (!save.FreePackReady) { app.Toast("Next free pack in " + Chrome.Clock(save.FreePackSecondsLeft())); return; }
+            if (app.Online.LoggedIn) { ServerBuy(Packs.Free); return; }
             save.StartFreePackTimer();
             Grant(Packs.Free, Packs.Open(Packs.Free, new Random()));
         }

@@ -32,9 +32,11 @@ namespace Naija.Client
             DeckStrip(y, deckH, save); y += deckH + gap;
             PackSlot(y, packH, save);
 
-            var cta = Ui.BtnGold(this, "BATTLE!", () => app.Go(new BattlePage()), 340, ctaH, 34);
-            cta.BC(0, navH + 12, 340, ctaH);
+            var cta = Ui.BtnGold(this, "BATTLE!", () => app.Go(new BattlePage()), 222, ctaH, 32);
+            cta.BC(-59, navH + 12, 222, ctaH);
             Anim.Pulse(cta, 0.025f, 2.4f);
+            var onl = Ui.BtnBlue(this, app.Online.LoggedIn ? "ONLINE" : "ONLINE", () => app.Go(new OnlinePage()), 112, ctaH, 20);
+            onl.BC(114, navH + 12, 112, ctaH);
 
             NavBar.Build(this, Tab.Battle, bottom);
             var t = new Godot.Timer { WaitTime = 0.5, Autostart = true }; AddChild(t); t.Timeout += UpdateTimer;

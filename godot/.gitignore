@@ -8,3 +8,6 @@ build/
 *.aab
 *.keystore
 *.jks
+naija_accounts.json*
+Server/bin/
+Server/obj/

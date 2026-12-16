@@ -23,6 +23,7 @@ namespace Naija.Client
                     if (parts.Length > 1) dp.DemoSheet(parts[1]);
                     break;
                 case "lab": app.Go(new PowerupPage()); break;
+                case "online": OnlineDemo(app); break;
                 case "settings": app.Go(new HomePage()); SettingsOverlay.Show(app); break;
                 case "tutorial": app.Save.seenTutorial = false; app.Go(new BattlePage()); TutorialTaps(app, parts.Length > 1 ? int.Parse(parts[1]) : 0); break;
                 case "story":
@@ -47,6 +48,35 @@ namespace Naija.Client
             await app.Wait(0.3f); sp.DemoOpenFree();
             await app.Wait(0.5f);
             for (int i = 0; i < taps; i++) { sp.Ceremony.OnTap(); await app.Wait(1.3f); }
+        }
+
+        /// <summary>Test hook: NAIJA_LOGIN=user:pw[:new] NAIJA_SERVER=host:port NAIJA_AFTER=quick|bots|room:1v1|shop|lab</summary>
+        static async void OnlineDemo(App app)
+        {
+            var login = System.Environment.GetEnvironmentVariable("NAIJA_LOGIN");
+            var srv = System.Environment.GetEnvironmentVariable("NAIJA_SERVER"); if (!string.IsNullOrEmpty(srv)) app.Local.serverAddr = srv;
+            app.Go(new OnlinePage());
+            if (string.IsNullOrEmpty(login)) return;
+            var p = login.Split(':'); app.Online.Login(p[0], p[1], p.Length > 2);
+            await app.Wait(2.0f);
+            var after = System.Environment.GetEnvironmentVariable("NAIJA_AFTER") ?? "";
+            var c = app.Online.Client;
+            if (System.Environment.GetEnvironmentVariable("NAIJA_AUTOPLAY") == "1") AutoWhenBattle(app);
+            if (after == "quick") c.Send(new System.Text.Json.Nodes.JsonObject { ["t"] = "quick", ["mode"] = "1v1" });
+            else if (after == "bots") { c.Send(new System.Text.Json.Nodes.JsonObject { ["t"] = "quick", ["mode"] = "1v1" }); await app.Wait(0.4f); c.Send(new System.Text.Json.Nodes.JsonObject { ["t"] = "queue_bots" }); }
+            else if (after.StartsWith("room:")) c.Send(new System.Text.Json.Nodes.JsonObject { ["t"] = "create_room", ["mode"] = after.Substring(5) });
+            else if (after == "shop") app.Go(new ShopPage());
+            else if (after == "lab") app.Go(new PowerupPage());
+            else if (after == "shopfree") { var sp = new ShopPage(); app.Go(sp); await app.Wait(0.5f); sp.DemoOpenFree(); }
+        }
+
+        static async void AutoWhenBattle(App app)
+        {
+            for (int i = 0; i < 400; i++)
+            {
+                await app.Wait(0.25f);
+                foreach (var c in app.GetChildren()) foreach (var d in c.GetChildren()) if (d is BattlePage bp) { bp.DemoAuto(); return; }
+            }
         }
 
         static async void TutorialTaps(App app, int n)

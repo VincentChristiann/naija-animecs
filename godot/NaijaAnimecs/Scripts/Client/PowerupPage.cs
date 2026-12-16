@@ -1,6 +1,8 @@
 using System.Linq;
 using Godot;
 using Naija.Core;
+using Naija.Net;
+using System.Text.Json.Nodes;
 
 namespace Naija.Client
 {
@@ -29,9 +31,14 @@ namespace Naija.Client
             }
         }
 
+        bool netHooked;
+        public override void _ExitTree() { if (netHooked) app.Online.Message -= OnNet; }
+        void OnNet(JsonObject m) { if (IsInstanceValid(this) && !IsQueuedForDeletion() && (string)m["t"] == "profile") { app.Toast("Upgraded!"); app.Go(new PowerupPage()); } }
+
         public override void Build(float t, float b)
         {
             top = t; bottom = b;
+            if (app.Online.LoggedIn) { app.Online.Message += OnNet; netHooked = true; }
             Ui.PageBackground(this);
             list = Ui.ScrollArea(this, top + LoadoutY + LoadoutH + 8, NavBar.Height(bottom) + 4, out _);
             head = Chrome.TopBar(this, top, "LAB", true, false);
@@ -117,6 +124,7 @@ namespace Naija.Client
         {
             var save = app.Save; int lvl = save.PowerupLvl(d.Id); int price = PowerupDef.UpgradeCost(lvl);
             if (lvl >= PowerupDef.MaxLevel || save.naira < price) return;
+            if (app.Online.LoggedIn) { app.Online.Upgrade(d.Id); return; }
             save.naira -= price; save.SetPowerupLvl(d.Id, lvl + 1); save.Write();
             app.Toast(d.Name + " is now level " + (lvl + 1)); Refresh();
         }

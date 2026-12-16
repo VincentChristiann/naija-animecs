@@ -25,7 +25,7 @@ namespace Naija.Client
             AddTab(tabs, Tab.Cards, "CARDS", "nav_cards", 1, active, () => app.Go(new DeckPage()), DeckPip(app.Save));
             AddTab(tabs, Tab.Battle, "BATTLE", "nav_battle", 2, active, () => app.Go(new HomePage()), false);
             AddTab(tabs, Tab.Lab, "LAB", "nav_lab", 3, active, () => app.Go(new PowerupPage()), LabPip(app.Save));
-            AddTab(tabs, Tab.Story, "STORY", "nav_story", 4, active, () => app.Go(new StoryPage()), StoryPip(app.Save));
+            AddTab(tabs, Tab.Story, "STORY", "nav_story", 4, active, () => { if (app.Online.LoggedIn) app.Toast("Story mode is played offline. Log out of Online to play it."); else app.Go(new StoryPage()); }, StoryPip(app.Local));
             return bar;
         }
 
