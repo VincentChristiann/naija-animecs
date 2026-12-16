@@ -5,3 +5,14 @@ dist/
 build/
 *.spec
 *.egg-info/
+
+# Godot / .NET (generated on each machine)
+godot/**/.godot/
+godot/**/.mono/
+godot/**/bin/
+godot/**/obj/
+godot/**/*.uid
+godot/**/*.translation
+*.user
+.vs/
+.vscode/
