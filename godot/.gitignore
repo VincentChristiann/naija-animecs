@@ -3,3 +3,8 @@ obj/
 .godot/
 .mono/
 *.sln
+build/
+*.apk
+*.aab
+*.keystore
+*.jks
