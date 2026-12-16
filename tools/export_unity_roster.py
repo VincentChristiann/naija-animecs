@@ -1,4 +1,6 @@
-"""Generate the Unity C# roster (Roster.g.cs) from the Python roster, so both games share one card list.
+"""Generate the C# roster (Roster.g.cs) from the Python roster, so all clients share one card list.
+
+Writes the Godot project (godot/NaijaAnimecs/Scripts/Core) and, if still present, the legacy Unity project.
 
     python tools/export_unity_roster.py
 """
@@ -10,7 +12,8 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from naija_animecs.roster import CARDS  # noqa: E402
 
-OUT = pathlib.Path(__file__).resolve().parents[1] / "unity/NaijaAnimecs/Assets/Scripts/Core/Roster.g.cs"
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+OUTS = [ROOT / "godot/NaijaAnimecs/Scripts/Core/Roster.g.cs", ROOT / "unity/NaijaAnimecs/Assets/Scripts/Core/Roster.g.cs"]
 CAMEL = {"damage": "Damage", "true": "TrueDamage", "heal": "Heal", "shield": "Shield", "buff_atk": "BuffAtk",
          "burn": "Burn", "stun": "Stun", "drain": "Drain", "energy": "Energy", "draw": "Draw",
          "cleanse": "Cleanse", "taunt": "Taunt"}
@@ -46,8 +49,10 @@ def main() -> None:
             f"{s(c.element)}, {c.cost}, {c.hp}, {c.atk}, {c.defense}, new Move[] {{ {moves} }}, "
             f"{s(c.passive_name)}, {s(c.passive_desc)}, {effs(c.on_enter)}, {effs(c.on_turn_start)}, {s(c.lore)}),")
     L += ["        };", "    }", "}", ""]
-    OUT.write_text("\n".join(L), encoding="utf-8")
-    print(f"wrote {OUT} ({len(CARDS)} cards)")
+    for out in OUTS:
+        if out.parent.exists():
+            out.write_text("\n".join(L), encoding="utf-8")
+            print(f"wrote {out} ({len(CARDS)} cards)")
 
 
 if __name__ == "__main__":

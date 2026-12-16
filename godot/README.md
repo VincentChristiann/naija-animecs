@@ -1,0 +1,44 @@
+# Naija Animecs - Godot (mobile)
+
+Portrait, Clash-style card game with a **Hype + Powerups** system. This replaces the Unity project (`unity/`), which could
+not be installed on the target machine. The rules engine is the same C# port of the Python game; only the screens were
+rebuilt for Godot.
+
+## Run it
+1. Install **Godot 4.4.x, the ".NET" (C#) edition** from godotengine.org. It is a zip: unzip and run, no installer.
+2. Install the **.NET 8 SDK** (Godot's C# edition needs it on the PATH). If an installer is blocked by permissions, a
+   per-user install works: run Microsoft's `dotnet-install.ps1 -Channel 8.0` (Windows) or `dotnet-install.sh --channel 8.0`.
+3. Godot Project Manager > **Import** > pick `godot/NaijaAnimecs/project.godot`.
+4. First open imports the assets and builds the C# solution (a minute). Press **F5** to play.
+   The window is a 390x844 phone layout; resize it freely, the layout stretches.
+
+## Build for your phone
+Project > Export > add **Android** (needs the Android SDK/JDK, see Godot's "Exporting for Android" page) or **iOS**
+(needs a Mac and Xcode). Godot 4 C# supports Android; iOS C# export is still marked experimental by Godot.
+
+## What works (offline vs bots)
+- 5-tab layout (Shop, Cards, Battle in the middle, Lab, Story locked). Red pips mark reasons to visit.
+- **Home:** Lagos arena with your best cards, deck strip, free-pack timer, big BATTLE button.
+- **Battle (1v1 vs bot):** deploy, moves with targeting (taunt enforced), cooldowns, statuses, floating numbers, Hype,
+  3 single-use powerups, Hype Fatigue after round 14, result screen with rewards.
+- **Shop:** free pack every 4 h, Street (100) and Legend (400) packs with odds and an Epic+ pity guarantee,
+  tap-to-open ceremony with rarity bursts, selling spare cards.
+- **Cards:** 12-slot deck, rarity filters, 28-card collection, card sheet with ADD/REMOVE and the reason when blocked.
+- **Lab:** 3-slot loadout, powerup upgrades to level 3.
+- Saves to `user://naija_save.json`.
+
+## Not built yet
+Story mode, 2v2 and free-for-all, online play and accounts (port the Python server protocol), sound, real hand-drawn art.
+
+## Layout
+- `NaijaAnimecs/Scripts/Core` - rules engine (no Godot code). `Roster.g.cs` is generated: `python tools/export_unity_roster.py`.
+- `NaijaAnimecs/Scripts/Client` - UI. `Ui.cs` is the visual kit (panels, glossy buttons, outlined text, scroll lists);
+  `Skin.cs` holds the design tokens; one file per page. Design rules and research: `docs/design/ui-spec.md`.
+- `NaijaAnimecs/Assets` - Lilita One font, procedural icons (`tools/make_icons.py`), 28 AI-generated portraits.
+  Replace `Assets/Portraits/<card_id>.png` or `Assets/Icons/*.png` to swap art, no code changes.
+- `CoreTests` - rules tests: `cd godot/CoreTests && dotnet test`.
+
+## Visual testing without a window
+The app reads `NAIJA_PAGE` (`home`, `shop`, `shop:free:2`, `cards`, `cards:<card_id>`, `lab`, `battle`, `battle:deploy`,
+`battle:sheet`, `battle:round`) and `NAIJA_SHOT=<file.png>` (+ `NAIJA_WAIT` seconds): it opens that screen, saves a
+screenshot and quits. Under Linux: `xvfb-run -a godot --rendering-driver opengl3 --path godot/NaijaAnimecs`.

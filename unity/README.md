@@ -1,4 +1,7 @@
-# Naija Animecs - Unity (mobile)
+# Naija Animecs - Unity (mobile) - SUPERSEDED
+
+> The project moved to Godot (`../godot`) because Unity would not install on the target machine. This folder is kept for
+> reference only and is no longer updated.
 
 Portrait, Clash-of-Clans-style rebuild of the card game, with a new **Hype + Powerups** system.
 The Python game in the repo root stays the reference for rules and balance; the C# engine is a port of it.

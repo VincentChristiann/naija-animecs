@@ -1,0 +1,6 @@
+.godot/
+.mono/
+bin/
+obj/
+*.translation
+export_presets.cfg.bak
