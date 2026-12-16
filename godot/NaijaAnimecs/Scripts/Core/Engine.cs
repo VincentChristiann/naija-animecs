@@ -63,7 +63,7 @@ namespace Naija.Core
 
     public sealed class Game
     {
-        public const int BoardSize = 3, MaxVibes = 10, HandLimit = 6, DeckSize = 12, StartHand = 4;
+        public const int BoardSize = 3, MaxVibes = 10, HandLimit = 6, DeckSize = 12, MinDeck = 3, StartHand = 4;
         public const int FatigueAfterRound = 14, MaxHype = 100, MaxPowerups = 3;
         public const int HypePerMove = 10, HypePerDeploy = 6, HypePerHit = 4;
 
@@ -439,13 +439,14 @@ namespace Naija.Core
     // ---------- deck helpers ----------
     public static class Decks
     {
-        public static List<Card> BuildRandom(Random rng, IList<Card> pool = null)
+        public static List<Card> BuildRandom(Random rng, IList<Card> pool = null, int size = Game.DeckSize, Rarity? maxRarity = null)
         {
             if (pool == null) pool = Roster.All.ToList();
+            if (maxRarity != null) pool = pool.Where(c => c.Rarity <= maxRarity.Value).ToList();
             var counts = new Dictionary<Rarity, int>();
             var deck = new List<Card>();
             int guard = 0;
-            while (deck.Count < Game.DeckSize && guard++ < 5000)
+            while (deck.Count < size && guard++ < 5000)
             {
                 var card = WeightedPick(rng, pool);
                 counts.TryGetValue(card.Rarity, out int n);
@@ -470,9 +471,12 @@ namespace Naija.Core
         }
 
         /// <summary>Returns null if legal, else a human-readable reason.</summary>
+        /// <summary>Foe decks shrink for a small player deck so a beginner with 3 cards is not facing 12.</summary>
+        public static int FoeSize(int playerDeck) => Math.Min(Game.DeckSize, Math.Max(Game.MinDeck, playerDeck));
+
         public static string Validate(IList<Card> deck, IDictionary<string, int> owned = null)
         {
-            if (deck.Count != Game.DeckSize) return $"Deck needs {Game.DeckSize} cards ({deck.Count}/{Game.DeckSize})";
+            if (deck.Count < Game.MinDeck || deck.Count > Game.DeckSize) return $"Deck needs {Game.MinDeck} to {Game.DeckSize} cards ({deck.Count}/{Game.DeckSize})";
             foreach (Rarity r in Enum.GetValues(typeof(Rarity)))
             {
                 int n = deck.Count(c => c.Rarity == r);

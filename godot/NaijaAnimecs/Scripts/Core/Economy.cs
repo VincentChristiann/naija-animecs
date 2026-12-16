@@ -44,7 +44,25 @@ namespace Naija.Core
         public static readonly PackDef Free = new PackDef("free", "Free Pack", 0, 3,
             new[] { 60, 25, 10, 4, 1 }, Rarity.Common, "3 cards, on the house.", false);
 
+        /// <summary>The one-time beginner pack: 3 different cards, Common and/or Rare only.</summary>
+        public static readonly PackDef Starter = new PackDef("starter", "Starter Pack", 0, 3,
+            new[] { 75, 25, 0, 0, 0 }, Rarity.Common, "Your first 3 cards. Common and Rare only.", false);
+
         public static readonly PackDef[] Shop = { Street, Legend };
+
+        /// <summary>Three distinct cards; each is Common (75%) or Rare (25%). No Epic or better, ever.</summary>
+        public static Result OpenStarter(Random rng)
+        {
+            var picked = new List<Card>();
+            while (picked.Count < Starter.Size)
+            {
+                var tier = rng.Next(100) < Starter.Weights[1] ? Rarity.Rare : Rarity.Common;
+                var pool = Roster.All.Where(c => c.Rarity == tier && picked.All(p => p.Id != c.Id)).ToList();
+                if (pool.Count == 0) continue;
+                picked.Add(pool[rng.Next(pool.Count)]);
+            }
+            return new Result { Cards = picked.OrderBy(c => (int)c.Rarity).ThenBy(c => c.Id, StringComparer.Ordinal).Select(c => c.Id).ToList() };
+        }
 
         public static int SellValue(Rarity r) => r switch
         {

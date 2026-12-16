@@ -26,6 +26,7 @@ namespace Naija.Server
             path = file;
             try { if (File.Exists(path)) data = JsonSerializer.Deserialize<StoreFile>(File.ReadAllText(path), Opt) ?? new StoreFile(); }
             catch (Exception e) { Console.Error.WriteLine("Could not read " + path + ": " + e.Message + " - starting empty (old file kept as .bad)"); try { File.Move(path, path + ".bad", true); } catch { } }
+            foreach (var a in data.accounts.Values) a.profile?.MigrateLegacy();
             Prune();
         }
 

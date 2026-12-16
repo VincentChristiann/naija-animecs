@@ -19,6 +19,7 @@ namespace Naija.Server
         public List<string> equipped = new() { "jollof_boost", "agbada_shield", "wahala_bomb" };
         public int pity, packsOpened;
         public long freePackReadyTicks;
+        public bool starterClaimed;
 
         public int Count(string id) => collection.FirstOrDefault(c => c.id == id)?.count ?? 0;
         public Dictionary<string, int> Owned() => collection.Where(c => c.count > 0).ToDictionary(c => c.id, c => c.count);
@@ -34,10 +35,28 @@ namespace Naija.Server
         public static Profile Fresh(string name)
         {
             var p = new Profile { playerName = name };
-            foreach (var c in Roster.All) if (c.Rarity == Rarity.Common) p.AddCard(c.Id, 2);
-            foreach (var id in new[] { "lagos_hustler", "nollywood_diva", "super_eagle", "skit_maker" }) p.AddCard(id, 1);
-            p.AutoDeck();
-            return p;
+            return p;   // no cards: the Starter Pack is a new account's first action
+        }
+
+        /// <summary>Accounts made before the Starter Pack began with every Common and four Rares; if unused, reset them to the new beginning.</summary>
+        public void MigrateLegacy()
+        {
+            if (starterClaimed) return;
+            int total = collection.Sum(c => c.count);
+            int legacy = Roster.All.Count(c => c.Rarity == Rarity.Common) * 2 + 4;
+            if (total == legacy && packsOpened == 0 && wins == 0 && losses == 0) { collection.Clear(); deck.Clear(); }
+            else if (total > 0) starterClaimed = true;
+        }
+
+        public void TopUpDeck()
+        {
+            var picks = DeckCards(); var owned = Owned();
+            foreach (var c in Roster.All.OrderByDescending(c => (int)c.Rarity).ThenByDescending(c => c.Cost))
+            {
+                int have = Math.Min(2, owned.TryGetValue(c.Id, out var n) ? n : 0);
+                while (picks.Count < Game.DeckSize && picks.Count(p => p.Id == c.Id) < have && picks.Count(p => p.Rarity == c.Rarity) < c.Rarity.DeckLimit()) picks.Add(c);
+            }
+            deck = picks.Select(c => c.Id).ToList();
         }
 
         public void AutoDeck()
@@ -59,6 +78,16 @@ namespace Naija.Server
         public string BuyPack(string packId, Random rng, out List<string> cards)
         {
             cards = null;
+            if (packId == "starter")
+            {
+                if (starterClaimed) return "You already opened your Starter Pack";
+                starterClaimed = true;
+                freePackReadyTicks = DateTime.UtcNow.AddHours(Packs.FreePackHours).Ticks;
+                var sr = Packs.OpenStarter(rng);
+                foreach (var id in sr.Cards) AddCard(id);
+                packsOpened++; cards = sr.Cards; TopUpDeck();
+                return null;
+            }
             bool free = packId == "free";
             var def = free ? Packs.Free : Packs.Shop.FirstOrDefault(p => p.Id == packId);
             if (def == null) return "Unknown pack";
@@ -75,7 +104,7 @@ namespace Naija.Server
             var res = Packs.Open(def, rng, pity);
             if (def.Pity) pity = res.Pity;
             foreach (var id in res.Cards) AddCard(id);
-            packsOpened++; cards = res.Cards;
+            packsOpened++; cards = res.Cards; TopUpDeck();
             return null;
         }
 

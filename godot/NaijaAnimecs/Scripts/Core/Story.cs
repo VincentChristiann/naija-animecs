@@ -169,10 +169,12 @@ namespace Naija.Core
 
         public static Chapter Get(int id) => Chapters.First(c => c.Id == id);
 
-        static Player FoePlayer(int pid, int team, Foe f)
+        static Player FoePlayer(int pid, int team, Foe f, int size = Game.DeckSize)
         {
             var deck = f.Deck.Select(Roster.Get).ToList();
-            while (deck.Count < Game.DeckSize) deck.Add(deck.OrderBy(c => c.Cost).First());   // pad short decks
+            if (size < deck.Count)   // evenly spaced picks keep the foe's mix of cards
+                deck = Enumerable.Range(0, size).Select(i => deck[i * deck.Count / size]).ToList();
+            while (deck.Count < size) deck.Add(deck.OrderBy(c => c.Cost).First());   // pad short decks
             var p = new Player
             {
                 Pid = pid, Name = f.Name, Team = team, Deck = deck, IsAi = true,
@@ -191,9 +193,10 @@ namespace Naija.Core
             var me = new Player { Pid = 0, Name = playerName, Team = 0, Deck = deck };
             if (powerups != null) me.Powerups.AddRange(powerups);
             List<Player> players;
-            if (ch.Mode == Mode.Duel) players = new List<Player> { me, FoePlayer(1, 1, ch.Foes[0]) };
-            else if (ch.Mode == Mode.Teams) players = new List<Player> { me, FoePlayer(1, 1, ch.Foes[0]), FoePlayer(2, 0, ch.Ally), FoePlayer(3, 1, ch.Foes[1]) };
-            else players = new List<Player> { me }.Concat(ch.Foes.Select((f, i) => FoePlayer(i + 1, i + 1, f))).ToList();
+            int sz = Decks.FoeSize(deck.Count);
+            if (ch.Mode == Mode.Duel) players = new List<Player> { me, FoePlayer(1, 1, ch.Foes[0], sz) };
+            else if (ch.Mode == Mode.Teams) players = new List<Player> { me, FoePlayer(1, 1, ch.Foes[0], sz), FoePlayer(2, 0, ch.Ally, sz), FoePlayer(3, 1, ch.Foes[1], sz) };
+            else players = new List<Player> { me }.Concat(ch.Foes.Select((f, i) => FoePlayer(i + 1, i + 1, f, sz))).ToList();
             return new Game(players, seed);
         }
     }

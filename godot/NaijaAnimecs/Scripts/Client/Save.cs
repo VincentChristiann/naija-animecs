@@ -30,6 +30,7 @@ namespace Naija.Client
         public string serverAddr = "127.0.0.1:7777", authToken, authUser;   // online login (kept in the local save only)
         [System.Text.Json.Serialization.JsonIgnore] public Action OnWrite;   // set on the online profile: pushes decks to the server instead of writing a file
         public bool muted, seenTutorial;
+        public bool starterClaimed;             // the one-time Starter Pack (3 Common/Rare cards)
 
         // ---- collection ----
         public int Count(string id) => collection.FirstOrDefault(c => c.id == id)?.count ?? 0;
@@ -39,6 +40,8 @@ namespace Naija.Client
             var e = collection.FirstOrDefault(c => c.id == id);
             if (e == null) collection.Add(new CardCount { id = id, count = n }); else e.count += n;
         }
+        /// <summary>Why you can't battle yet, or null. A brand-new player is told to open the Starter Pack first.</summary>
+        public string DeckProblem() => !starterClaimed && collection.Count == 0 ? "Open your Starter Pack first!" : Decks.Validate(DeckCards(), Owned());
         public List<Card> DeckCards() => deck.Where(id => Roster.TryGet(id, out _)).Select(Roster.Get).ToList();
 
         // ---- powerups ----
@@ -68,6 +71,7 @@ namespace Naija.Client
                 r.naira = ch.RewardNaira; r.gems = ch.RewardGems; r.cards.AddRange(ch.RewardCards);
                 storyDone.Add(ch.Id);
                 foreach (var id in ch.RewardCards) AddCard(id);
+                if (starterClaimed) TopUpDeck();
                 gems += r.gems;
             }
             else r.naira = 20;
@@ -96,11 +100,30 @@ namespace Naija.Client
         // ---- defaults ----
         public static SaveData Fresh()
         {
-            var s = new SaveData();
-            foreach (var c in Roster.All) if (c.Rarity == Rarity.Common) s.AddCard(c.Id, 2);
-            foreach (var id in new[] { "lagos_hustler", "nollywood_diva", "super_eagle", "skit_maker" }) s.AddCard(id, 1);
-            s.AutoDeck();
-            return s;
+            return new SaveData { version = 2 };   // no cards: the Starter Pack is the first thing a new player opens
+        }
+
+        /// <summary>Old saves began with every Common plus four Rares. If nothing has been played or bought, reset to the new beginning; otherwise keep the cards.</summary>
+        public void MigrateLegacy()
+        {
+            if (starterClaimed) return;
+            int total = collection.Sum(c => c.count);
+            int legacy = Roster.All.Count(c => c.Rarity == Rarity.Common) * 2 + 4;
+            if (total == legacy && packsOpened == 0 && wins == 0 && losses == 0 && storyDone.Count == 0) { collection.Clear(); deck.Clear(); }
+            else if (total > 0) starterClaimed = true;
+            version = 2;
+        }
+
+        /// <summary>Beginner-friendly: while the deck has room, newly won cards go straight into it (rarest first, 2 copies, rarity caps).</summary>
+        public void TopUpDeck()
+        {
+            var picks = DeckCards(); var owned = Owned();
+            foreach (var c in Roster.All.OrderByDescending(c => (int)c.Rarity).ThenByDescending(c => c.Cost))
+            {
+                int have = Math.Min(2, owned.TryGetValue(c.Id, out var n) ? n : 0);
+                while (picks.Count < Game.DeckSize && picks.Count(p => p.Id == c.Id) < have && picks.Count(p => p.Rarity == c.Rarity) < c.Rarity.DeckLimit()) picks.Add(c);
+            }
+            deck = picks.Select(c => c.Id).ToList();
         }
 
         /// <summary>Best legal deck from what you own (rarest first, max 2 copies, rarity caps).</summary>
@@ -132,9 +155,10 @@ namespace Naija.Client
                 if (File.Exists(Real))
                 {
                     var s = JsonSerializer.Deserialize<SaveData>(File.ReadAllText(Real), Opt);
-                    if (s != null && s.collection != null && s.collection.Count > 0)
+                    if (s != null && s.collection != null)
                     {
-                        if (Decks.Validate(s.DeckCards(), s.Owned()) != null) s.AutoDeck();
+                        s.MigrateLegacy();
+                        if (s.collection.Count > 0 && Decks.Validate(s.DeckCards(), s.Owned()) != null) s.AutoDeck();
                         return s;
                     }
                 }

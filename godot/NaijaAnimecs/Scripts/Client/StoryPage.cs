@@ -243,7 +243,7 @@ namespace Naija.Client
             y += 100;
 
             // buttons
-            string err = Decks.Validate(save.DeckCards(), save.Owned());
+            string err = save.DeckProblem();
             if (err != null)
             {
                 Ui.BtnDisabled(box, "Fix your deck first", 190, 52, 17).TL(14, y, 190, 52);

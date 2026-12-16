@@ -80,3 +80,6 @@ Home screen > **ONLINE**. Enter the server address (`host:port`, or `tls://host:
 
 ### Known limits
 No password reset or email, no spectating, no reconnecting into a running match (a bot keeps your seat), one live device per account.
+
+## Starting out
+A new player (offline or online account) begins with **no cards**. The home screen offers a one-time **Starter Pack**: 3 different cards, Common and/or Rare only. Decks may hold 3 to 12 cards; new cards fill an unfilled deck automatically, and opponents bring as many cards as you do. Old saves that were never played are reset to this beginning; saves with progress keep their cards.

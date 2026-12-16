@@ -53,7 +53,7 @@ namespace Naija.Client
                 var tick = new Godot.Timer { WaitTime = 0.5, Autostart = true }; AddChild(tick); tick.Timeout += () => { if (roundText != null && g != null) roundText.Text = RoundText(); };
                 return;
             }
-            var err = Decks.Validate(save.DeckCards(), save.Owned());
+            var err = save.DeckProblem();
             if (err != null) { BuildBlocked(err); return; }
 
             if (chapter != null) g = Story.Build(chapter, save.playerName, save.DeckCards(), save.BattleSlots());
@@ -62,7 +62,9 @@ namespace Naija.Client
                 var rng = new Random();
                 string foeName = FoeNames[rng.Next(FoeNames.Length)];
                 var foePower = Powerups.All.OrderBy(_ => rng.Next()).Take(2).Select(d => new PowerupSlot(d, 1 + rng.Next(2))).ToList();
-                g = Game.NewDuel(save.playerName, foeName, save.DeckCards(), Decks.BuildRandom(rng), save.BattleSlots(), foePower);
+                var mine = save.DeckCards();
+                var top = mine.Max(c => c.Rarity);
+                g = Game.NewDuel(save.playerName, foeName, mine, Decks.BuildRandom(rng, null, Decks.FoeSize(mine.Count), mine.Count >= Game.DeckSize ? null : (Rarity?)(top < Rarity.Rare ? Rarity.Rare : top)), save.BattleSlots(), foePower);
             }
             me = g.Players[0]; others = g.Players.Skip(1).ToList(); foe = others.First(p => p.Team != me.Team);
             multi = others.Count > 1;
@@ -146,9 +148,11 @@ namespace Naija.Client
         {
             Ui.PageBackground(this);
             var box = Ui.Panel(this, Skin.Panel, Skin.Gold, 20, 3f, true); box.Center(330, 240, 0, 10);
-            Ui.Label(box, "Deck not ready", 26, Skin.TextGold).TL(0, 14, 330, 34);
-            Ui.Paragraph(box, err, 16, Colors.White, HorizontalAlignment.Center).TL(18, 58, 294, 60);
-            Ui.BtnGold(box, "Open Cards", () => app.Go(new DeckPage()), 250, 52, 20).TL(40, 130, 250, 52);
+            bool starter = !app.Save.starterClaimed && app.Save.collection.Count == 0;
+            Ui.Label(box, starter ? "Welcome!" : "Deck not ready", 26, Skin.TextGold).TL(0, 14, 330, 34);
+            Ui.Paragraph(box, starter ? "You start with no cards. Open your free Starter Pack to get your first 3." : err, 16, Colors.White, HorizontalAlignment.Center).TL(18, 58, 294, 60);
+            if (starter) Ui.BtnGold(box, "Open Starter Pack", () => app.Go(new ShopPage(false, true)), 250, 52, 20).TL(40, 130, 250, 52);
+            else Ui.BtnGold(box, "Open Cards", () => app.Go(new DeckPage()), 250, 52, 20).TL(40, 130, 250, 52);
             Ui.BtnBlue(box, "Home", () => app.Go(new HomePage()), 120, 40, 16).TL(105, 190, 120, 40);
         }
 

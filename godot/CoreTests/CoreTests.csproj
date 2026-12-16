@@ -16,6 +16,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../NaijaAnimecs/Scripts/Core/*.cs" />
+    <Compile Include="../Server/Profile.cs" />
     <Compile Include="*.cs" />
   </ItemGroup>
 </Project>

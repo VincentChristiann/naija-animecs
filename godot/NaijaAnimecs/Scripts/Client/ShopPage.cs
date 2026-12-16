@@ -14,13 +14,15 @@ namespace Naija.Client
     /// </summary>
     public partial class ShopPage : Page
     {
-        readonly bool openFreeOnStart;
+        readonly bool openFreeOnStart, openStarterOnStart;
         Chrome.Header head;
         Label timer, pity; Ui.GameButton openBtn;
         public ShopPage() { }
         public ShopPage(bool openFree) { openFreeOnStart = openFree; }
+        public ShopPage(bool openFree, bool openStarter) { openFreeOnStart = openFree; openStarterOnStart = openStarter; }
         internal PackCeremony Ceremony;
         public void DemoOpenFree() => OpenFree();
+        public bool DemoStarter; public void DemoOpenStarter() => OpenStarter();
         bool netHooked, waiting; Dictionary<string, int> beforeOwned; PackDef pendingDef;
         public override void _ExitTree() { if (netHooked) app.Online.Message -= OnNet; }
 
@@ -36,7 +38,7 @@ namespace Naija.Client
                         var cards = m["cards"].AsArray().Select(x => (string)x).ToList();
                         var fresh = new HashSet<string>(cards.Where(id => !beforeOwned.ContainsKey(id)));
                         Chrome.Sync(head);
-                        Ceremony = new PackCeremony(app, pendingDef, cards, fresh, () => app.Go(new ShopPage())); Ceremony.Start(); break;
+                        Ceremony = new PackCeremony(app, pendingDef, cards, fresh, () => app.Go(pendingDef.Id == "starter" ? new HomePage() : new ShopPage())); Ceremony.Start(); break;
                     }
                 case "sold": app.Toast("Sold spare cards for " + ((int)m["naira"]).ToString("N0") + " Naira"); app.Go(new ShopPage()); break;
                 case "error": waiting = false; break;
@@ -67,10 +69,12 @@ namespace Naija.Client
             head = Chrome.TopBar(this, top, "MARKET", true, true);
             NavBar.Build(this, Tab.Shop, bottom);
             var t = new Godot.Timer { WaitTime = 0.5, Autostart = true }; AddChild(t); t.Timeout += UpdateTimerUi;
-            if (openFreeOnStart && app.Save.FreePackReady) DelayedOpenFree();
+            if (openStarterOnStart && !app.Save.starterClaimed) DelayedOpenStarter();
+            else if (openFreeOnStart && app.Save.starterClaimed && app.Save.FreePackReady) DelayedOpenFree();
         }
         const float Theme_W = 390f;
 
+        async void DelayedOpenStarter() { await app.Wait(0.35f); if (IsInstanceValid(this)) OpenStarter(); }
         async void DelayedOpenFree() { await app.Wait(0.35f); if (IsInstanceValid(this)) OpenFree(); }
 
         void RefreshPity() =>
@@ -79,12 +83,13 @@ namespace Naija.Client
         // ------------------------------------------------------------------ tiles
         float FreePackTile(Control parent, float y)
         {
-            var tile = Ui.Panel(parent, Skin.PanelRaised, Skin.Ink, 18, 3f, true); tile.TL(12, y, 366, 96);
-            PackArt(tile, Skin.Green, 54, 74).TL(14, 11, 54, 74);
-            Ui.Label(tile, "FREE PACK", 24, Colors.White, HorizontalAlignment.Left).TL(82, 8, 170, 30);
-            Ui.Label(tile, "3 cards · every " + Packs.FreePackHours + " hours", 13, Skin.TextSecondary, HorizontalAlignment.Left, false).TL(82, 40, 180, 20);
+            bool starter = !app.Save.starterClaimed;
+            var tile = Ui.Panel(parent, starter ? Skin.Hex("#5B4A12") : Skin.PanelRaised, starter ? Skin.Gold : Skin.Ink, 18, 3f, true); tile.TL(12, y, 366, 96);
+            PackArt(tile, starter ? Skin.Gold : Skin.Green, 54, 74).TL(14, 11, 54, 74);
+            Ui.Label(tile, starter ? "STARTER PACK" : "FREE PACK", 24, starter ? Skin.TextGold : Colors.White, HorizontalAlignment.Left).TL(82, 8, 200, 30);
+            Ui.Label(tile, starter ? "3 cards · Common & Rare · one time" : "3 cards · every " + Packs.FreePackHours + " hours", 13, Skin.TextSecondary, HorizontalAlignment.Left, false).TL(82, 40, 200, 20);
             timer = Ui.Label(tile, "", 16, Skin.TextGold, HorizontalAlignment.Left); timer.TL(82, 60, 150, 24);
-            openBtn = Ui.BtnGold(tile, "OPEN", OpenFree, 104, 52, 24); openBtn.TR(12, 22, 104, 52);
+            openBtn = Ui.BtnGold(tile, "OPEN", starter ? OpenStarter : OpenFree, 104, 52, 24); openBtn.TR(12, 22, 104, 52);
             Anim.Pulse(openBtn, 0.045f, 3f);
             UpdateTimerUi();
             return y + 96;
@@ -143,6 +148,15 @@ namespace Naija.Client
             Grant(def, res);
         }
 
+        void OpenStarter()
+        {
+            var save = app.Save;
+            if (save.starterClaimed) return;
+            if (app.Online.LoggedIn) { ServerBuy(Packs.Starter); return; }
+            save.starterClaimed = true; save.StartFreePackTimer();
+            Grant(Packs.Starter, Packs.OpenStarter(new Random()), true);
+        }
+
         void OpenFree()
         {
             var save = app.Save;
@@ -152,19 +166,20 @@ namespace Naija.Client
             Grant(Packs.Free, Packs.Open(Packs.Free, new Random()));
         }
 
-        void Grant(PackDef def, Packs.Result res)
+        void Grant(PackDef def, Packs.Result res, bool toHome = false)
         {
             var save = app.Save;
             var fresh = new HashSet<string>();
             foreach (var id in res.Cards) { if (save.Count(id) == 0) fresh.Add(id); save.AddCard(id); }
-            save.packsOpened++; save.Write();
+            save.packsOpened++; save.TopUpDeck(); save.Write();
             Chrome.Sync(head);
-            Ceremony = new PackCeremony(app, def, res.Cards, fresh, () => app.Go(new ShopPage())); Ceremony.Start();
+            Ceremony = new PackCeremony(app, def, res.Cards, fresh, () => app.Go(toHome ? new HomePage() : new ShopPage())); Ceremony.Start();
         }
 
         void UpdateTimerUi()
         {
             if (timer == null) return;
+            if (!app.Save.starterClaimed) { timer.Text = "Free · tap OPEN"; Ui.SetColor(timer, Skin.Hp); openBtn.Visible = true; return; }
             bool ready = app.Save.FreePackReady;
             timer.Text = ready ? "Ready!" : "Next in " + Chrome.Clock(app.Save.FreePackSecondsLeft());
             Ui.SetColor(timer, ready ? Skin.Hp : Skin.TextGold);
@@ -205,7 +220,7 @@ namespace Naija.Client
             layer = Ui.Node(app.Overlay, "PackCeremony"); layer.Fill();
             var scrim = Ui.Rect(layer, new Color(0.02f, 0.03f, 0.12f, 0.92f)); scrim.Fill(); scrim.MouseFilter = Control.MouseFilterEnum.Stop;
             Ui.Tappable(scrim, OnTap, false);
-            var tint = def.Id == "legend" ? Skin.Purple : def.Id == "free" ? Skin.Green : Skin.Gold;
+            var tint = def.Id == "legend" ? Skin.Purple : def.Id == "free" || def.Id == "starter" ? Skin.Green : Skin.Gold;
             packArt = ShopPage.PackArt(layer, tint, 190, 256); packArt.Center(190, 256, 0, 20);
             Anim.PopIn(packArt, 0f, 0.35f);
             var wob = layer.CreateTween();

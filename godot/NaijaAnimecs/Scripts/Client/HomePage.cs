@@ -117,7 +117,7 @@ namespace Naija.Client
             var panel = Ui.Panel(this, Skin.Panel, Skin.Ink, 18, 3f, true); panel.TL(12, y, 366, h);
             Ui.Tappable(panel, () => app.Go(new DeckPage()), false);
             var cards = save.DeckCards().OrderBy(c => c.Cost).ThenBy(c => (int)c.Rarity).ToList();
-            string err = Decks.Validate(cards, save.Owned());
+            string err = save.DeckProblem();
             Ui.Label(panel, "YOUR DECK", 19, Colors.White, HorizontalAlignment.Left).TL(12, 3, 150, 26);
             string right = cards.Count == 0 ? "tap to build" : $"avg cost {cards.Average(c => c.Cost):0.0}   ·   tap to edit";
             Ui.Label(panel, err == null ? right : err, 12, err == null ? Skin.TextSecondary : Skin.TextGold, HorizontalAlignment.Right, false).TL(100, 5, 252, 22);
@@ -139,11 +139,12 @@ namespace Naija.Client
         // ------------------------------------------------------------------ free pack
         void PackSlot(float y, float h, SaveData save)
         {
-            var slot = Ui.Panel(this, Skin.PanelRaised, Skin.Ink, 16, 3f, true); slot.TL(12, y, 366, h);
-            var art = ShopPage.PackArt(slot, Skin.Green, 30, 40); art.TL(12, 7, 30, 40);
-            Ui.Label(slot, "FREE PACK", 20, Colors.White, HorizontalAlignment.Left).TL(54, 3, 170, 26);
+            bool starter = !save.starterClaimed;
+            var slot = Ui.Panel(this, starter ? Skin.Hex("#5B4A12") : Skin.PanelRaised, starter ? Skin.Gold : Skin.Ink, 16, 3f, true); slot.TL(12, y, 366, h);
+            var art = ShopPage.PackArt(slot, starter ? Skin.Gold : Skin.Green, 30, 40); art.TL(12, 7, 30, 40);
+            Ui.Label(slot, starter ? "STARTER PACK" : "FREE PACK", 20, starter ? Skin.TextGold : Colors.White, HorizontalAlignment.Left).TL(54, 3, 200, 26);
             packTimer = Ui.Label(slot, "", 14, Skin.TextGold, HorizontalAlignment.Left, false); packTimer.TL(54, 28, 170, 20);
-            packOpen = Ui.BtnPrimary(slot, "OPEN", () => app.Go(new ShopPage(true)), 92, 40, 20); packOpen.TR(8, 7, 92, 40);
+            packOpen = Ui.BtnPrimary(slot, "OPEN", () => app.Go(starter ? new ShopPage(false, true) : new ShopPage(true)), 92, 40, 20); packOpen.TR(8, 7, 92, 40);
             Anim.Pulse(packOpen, 0.05f, 3.2f);
             Ui.Tappable(slot, () => app.Go(new ShopPage()), false);
             UpdateTimer();
@@ -152,6 +153,7 @@ namespace Naija.Client
         void UpdateTimer()
         {
             if (packTimer == null) return;
+            if (!app.Save.starterClaimed) { packTimer.Text = "Your first 3 cards. Tap OPEN!"; Ui.SetColor(packTimer, Skin.Hp); packOpen.Visible = true; return; }
             bool ready = app.Save.FreePackReady;
             packTimer.Text = ready ? "Ready to open!" : "Next in " + Chrome.Clock(app.Save.FreePackSecondsLeft());
             Ui.SetColor(packTimer, ready ? Skin.Hp : Skin.TextGold);

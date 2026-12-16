@@ -61,7 +61,7 @@ namespace Naija.Client
             Ui.BtnBlue(strip, "Log out", () => { app.Online.Logout(); app.Go(new OnlinePage()); }, 92, 38, 14).TR(10, 13, 92, 38);
             y += 76;
 
-            string deckErr = Naija.Core.Decks.Validate(save.DeckCards(), save.Owned());
+            string deckErr = save.DeckProblem();
             if (deckErr != null)
             {
                 var warn = Ui.Panel(this, Skin.Hex("#5A2A2A"), Skin.Red, 14, 2.5f, false); warn.TL(12, y, 366, 52);

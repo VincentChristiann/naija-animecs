@@ -16,13 +16,17 @@ namespace Naija.Client
             {
                 case "shop":
                     var sp = new ShopPage(); app.Go(sp);
-                    if (parts.Length > 1 && parts[1] == "free") Ceremony(app, sp, parts.Length > 2 ? int.Parse(parts[2]) : 1);
+                    if (parts.Length > 1 && (parts[1] == "free" || parts[1] == "starter")) { sp.DemoStarter = parts[1] == "starter"; Ceremony(app, sp, parts.Length > 2 ? int.Parse(parts[2]) : 1); }
                     break;
                 case "cards":
                     var dp = new DeckPage(); app.Go(dp);
                     if (parts.Length > 1) dp.DemoSheet(parts[1]);
                     break;
                 case "lab": app.Go(new PowerupPage()); break;
+                case "home" when parts.Length > 1 && parts[1] == "starter":   // test hook: a player who has just opened the Starter Pack
+                    app.Save.starterClaimed = true; app.Save.StartFreePackTimer();
+                    foreach (var id in Naija.Core.Packs.OpenStarter(new System.Random(4)).Cards) app.Save.AddCard(id);
+                    app.Save.TopUpDeck(); app.Go(new HomePage()); break;
                 case "online": OnlineDemo(app); break;
                 case "settings": app.Go(new HomePage()); SettingsOverlay.Show(app); break;
                 case "tutorial": app.Save.seenTutorial = false; app.Go(new BattlePage()); TutorialTaps(app, parts.Length > 1 ? int.Parse(parts[1]) : 0); break;
@@ -45,7 +49,7 @@ namespace Naija.Client
 
         static async void Ceremony(App app, ShopPage sp, int taps)
         {
-            await app.Wait(0.3f); sp.DemoOpenFree();
+            await app.Wait(0.3f); if (sp.DemoStarter) sp.DemoOpenStarter(); else sp.DemoOpenFree();
             await app.Wait(0.5f);
             for (int i = 0; i < taps; i++) { sp.Ceremony.OnTap(); await app.Wait(1.3f); }
         }
