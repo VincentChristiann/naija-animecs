@@ -24,8 +24,8 @@ namespace Naija.Core
         public const int MaxLevel = 3;
         public Effect[] EffectsAt(int level) => build(Math.Max(1, Math.Min(MaxLevel, level)));
 
-        /// <summary>Naira needed to go from `level` to `level+1`.</summary>
-        public static int UpgradeCost(int level) => level == 1 ? 150 : level == 2 ? 400 : int.MaxValue;
+        /// <summary>Jara needed to go from `level` to `level+1`.</summary>
+        public static int UpgradeCost(int level) => level == 1 ? 600 : level == 2 ? 1800 : int.MaxValue;
     }
 
     public static class Powerups

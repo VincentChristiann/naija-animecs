@@ -128,7 +128,7 @@ namespace Naija.Server
                 int naira = 0, trophies = 0;
                 if (Rated && sess.Account != null)
                 {
-                    var p = sess.Account.profile; naira = won ? 60 : 15; trophies = won ? 25 : -10;
+                    var p = sess.Account.profile; naira = won ? Jara.WinReward : Jara.LossReward; trophies = won ? 25 : -10;
                     p.naira += naira; p.trophies = Math.Max(0, p.trophies + trophies); if (won) p.wins++; else p.losses++;
                     Hub.Accounts.Dirty = true;
                 }

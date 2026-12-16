@@ -51,7 +51,7 @@ namespace Naija.Client
             Ui.Label(face, save.playerName.Substring(0, 1).ToUpperInvariant(), 24, Colors.White).Fill(0, 0, 0, 2);
             Ui.Label(badge, save.playerName, 18, Colors.White, HorizontalAlignment.Left).TL(52, 2, 112, 24);
             Ui.Label(badge, save.trophies + " trophies", 12, Skin.TextGold, HorizontalAlignment.Left, false).TL(52, 24, 112, 18);
-            Ui.CurrencyPill(this, "cur_naira", save.naira, 192, top + 6, 100, 34);
+            Ui.CurrencyPill(this, "cur_jara", save.naira, 192, top + 6, 100, 34);
             Ui.CurrencyPill(this, "cur_gem", save.gems, 298, top + 6, 80, 34);
         }
 

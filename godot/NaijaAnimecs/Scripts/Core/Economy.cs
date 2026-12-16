@@ -8,7 +8,7 @@ namespace Naija.Core
     public sealed class PackDef
     {
         public readonly string Id, Name, Blurb;
-        public readonly int Price;            // Naira; 0 = free
+        public readonly int Price;            // Jara; 0 = free
         public readonly int Size;
         public readonly int[] Weights;        // per Rarity (Common..Legendary)
         public readonly Rarity MinRarity;     // at least one card of this rarity or better
@@ -30,15 +30,60 @@ namespace Naija.Core
         }
     }
 
+    /// <summary>The game's own money. (Saved fields are still called "naira" so old saves keep working; players only ever see "Jara".)</summary>
+    public static class Jara
+    {
+        public const string Name = "Jara";
+        public const int Start = 400;                 // not enough for any card or pack: win a few battles first
+        public const int WinReward = 180, LossReward = 45, ReplayReward = 60;
+    }
+
+    /// <summary>Buying a specific card. Price depends on its tier and on how strong that card is among its tier.</summary>
+    public static class Market
+    {
+        static readonly int[] Base = { 600, 2400, 9000, 26000, 70000 };   // Common .. Legendary
+
+        static double Value(Effect e)
+        {
+            double v = e.Kind switch
+            {
+                EffectKind.Damage => e.Amount, EffectKind.TrueDamage => e.Amount * 1.3, EffectKind.Drain => e.Amount * 1.3,
+                EffectKind.Heal => e.Amount * 0.8, EffectKind.Shield => e.Amount * 0.8,
+                EffectKind.BuffAtk => e.Amount * Math.Max(1, e.Duration) * 1.2, EffectKind.Burn => e.Amount * Math.Max(1, e.Duration) * 0.7,
+                EffectKind.Stun => 6 * Math.Max(1, e.Duration), EffectKind.Energy => 3 * e.Amount, EffectKind.Draw => 3 * e.Amount,
+                EffectKind.Cleanse => 3, EffectKind.Taunt => 1.5 * Math.Max(1, e.Duration), EffectKind.Refresh => 8, _ => 0
+            };
+            return v * e.Target switch { Target.AllEnemies => 1.7, Target.AllAllies => 1.5, Target.RandomEnemy => 0.9, _ => 1.0 };
+        }
+
+        /// <summary>Rough strength score: stats plus what its moves and passive do.</summary>
+        public static double Power(Card c)
+        {
+            double p = c.Hp * 0.35 + c.Atk * 3 + c.Def * 3;
+            foreach (var m in c.Moves) p += m.Effects.Sum(Value) / (1 + 0.2 * m.Cooldown);
+            if (c.HasPassive) p += 5;
+            foreach (var e in (c.OnEnter ?? new Effect[0]).Concat(c.OnTurnStart ?? new Effect[0])) p += Value(e) * 1.2;
+            return p;
+        }
+
+        /// <summary>Tier price x 0.8 (weakest of the tier) to x 1.4 (strongest), rounded to 50.</summary>
+        public static int Price(Card c)
+        {
+            var tier = Roster.All.Where(x => x.Rarity == c.Rarity).Select(Power).ToList();
+            double lo = tier.Min(), hi = tier.Max(), t = hi - lo < 1e-6 ? 0.5 : (Power(c) - lo) / (hi - lo);
+            return (int)Math.Round(Base[(int)c.Rarity] * (0.8 + 0.6 * t) / 50.0) * 50;
+        }
+    }
+
     public static class Packs
     {
         public const int PityEvery = 10;            // every Nth Street Pack is guaranteed an Epic or better
         public const int SellFloor = 2;             // copies you keep per card; extras above this can be sold
         public const double FreePackHours = 4;
 
-        public static readonly PackDef Street = new PackDef("street", "Street Pack", 100, 5,
+        public static readonly PackDef Street = new PackDef("street", "Street Pack", 900, 5,
             new[] { 60, 25, 10, 4, 1 }, Rarity.Rare, "5 cards. At least 1 Rare or better.", true);
-        public static readonly PackDef Legend = new PackDef("legend", "Legend Pack", 400, 5,
+        public static readonly PackDef Legend = new PackDef("legend", "Legend Pack", 3600, 5,
             new[] { 0, 50, 33, 13, 4 }, Rarity.Epic, "5 cards. Rare or better, at least 1 Epic+.", false);
         /// <summary>The free timed pack: street odds, no price, does not advance the Street pity counter.</summary>
         public static readonly PackDef Free = new PackDef("free", "Free Pack", 0, 3,
@@ -66,7 +111,7 @@ namespace Naija.Core
 
         public static int SellValue(Rarity r) => r switch
         {
-            Rarity.Common => 5, Rarity.Rare => 20, Rarity.Epic => 60, Rarity.Unique => 150, _ => 400
+            Rarity.Common => 30, Rarity.Rare => 120, Rarity.Epic => 360, Rarity.Unique => 900, _ => 2400
         };
 
         static int Pull(Random rng, int[] weights, Rarity? minimum = null)

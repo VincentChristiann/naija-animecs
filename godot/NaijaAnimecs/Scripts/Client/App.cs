@@ -87,13 +87,13 @@ namespace Naija.Client
 
         // ------------------------------------------------------------------ card sheet
         /// <summary>Card sheet (tap outside to close). Optional primary action, e.g. ADD TO DECK / REMOVE in the deck builder.</summary>
-        public void ShowCardDetail(Card c, string actionLabel = null, Action action = null, bool destructive = false, string note = null)
+        public void ShowCardDetail(Card c, string actionLabel = null, Action action = null, bool destructive = false, string note = null, int buyPrice = -1, Action buy = null)
         {
             var scrim = Ui.Rect(Overlay, new Color(0.02f, 0.03f, 0.12f, 0.74f)); scrim.Fill(); scrim.MouseFilter = MouseFilterEnum.Stop;
             Ui.Tappable(scrim, scrim.QueueFree, false);
 
             int rows = c.Moves.Length + (c.HasPassive ? 1 : 0);
-            float sheetH = 56 + rows * 62 + (string.IsNullOrEmpty(note) ? 0 : 30) + 68 + 8;
+            float sheetH = 56 + rows * 62 + (string.IsNullOrEmpty(note) ? 0 : 30) + (buyPrice >= 0 ? 58 : 0) + 68 + 8;
             float cardW = 168f, cardH = cardW * CardView.H / CardView.W;
             float block = cardH - 24 + sheetH;
             float top = Mathf.Max(16f, (CanvasHeight - block) / 2f - 10f);
@@ -108,6 +108,15 @@ namespace Naija.Client
             foreach (var m in c.Moves) { InfoRow(sheet, y, "COST " + m.Cost + "  ·  CD " + m.Cooldown, m.Name, m.Description, Skin.Vibes); y += 62; }
             if (!string.IsNullOrEmpty(note)) { Ui.Label(sheet, note, 14, Skin.TextGold, HorizontalAlignment.Center, false).TL(0, y, 358, 26); y += 30; }
 
+            if (buyPrice >= 0)
+            {
+                var row = Ui.Panel(sheet, Skin.PanelDeep, Skin.Gold, 12, 2.5f, false); row.TL(12, y, 334, 50);
+                Ui.Label(row, "Buy a copy", 16, Colors.White, HorizontalAlignment.Left).TL(12, 2, 150, 26);
+                Ui.Label(row, "market price", 11, Skin.TextSecondary, HorizontalAlignment.Left, false).TL(12, 28, 150, 16);
+                bool can = Save.naira >= buyPrice;
+                Ui.PriceBtn(row, buyPrice, "cur_jara", can, () => { scrim.QueueFree(); buy(); }, 160, 40, 20).TR(6, 4, 160, 40);
+                y += 58;
+            }
             if (action == null) Ui.BtnBlue(sheet, "Close", scrim.QueueFree, 200, 48, 20).TL(79, y + 8, 200, 48);
             else
             {

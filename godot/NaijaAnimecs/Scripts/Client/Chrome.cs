@@ -14,7 +14,7 @@ namespace Naija.Client
             Ui.Label(root, title, 30, Colors.White, HorizontalAlignment.Left).TL(16, top, 190, Skin.TopBarH);
             float x = Skin.W - 12f;
             if (gems) { x -= 92f; h.Gems = Ui.CurrencyPill(root, "cur_gem", save.gems, x, top + 5, 92, 34); h.GemsShown = save.gems; x -= 8f; }
-            if (naira) { x -= 110f; h.Naira = Ui.CurrencyPill(root, "cur_naira", save.naira, x, top + 5, 110, 34); h.NairaShown = save.naira; }
+            if (naira) { x -= 110f; h.Naira = Ui.CurrencyPill(root, "cur_jara", save.naira, x, top + 5, 110, 34); h.NairaShown = save.naira; }
             return h;
         }
 

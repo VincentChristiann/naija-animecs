@@ -16,7 +16,7 @@ namespace Naija.Client
     {
         public int version = 1;
         public string playerName = "Tunde";
-        public int naira = 300, gems = 20, trophies = 0, wins = 0, losses = 0;
+        public int naira = Jara.Start, gems = 20, trophies = 0, wins = 0, losses = 0;
         public List<CardCount> collection = new();
         public List<string> deck = new();
         public List<PowerupLevel> powerups = new();
@@ -74,9 +74,20 @@ namespace Naija.Client
                 if (starterClaimed) TopUpDeck();
                 gems += r.gems;
             }
-            else r.naira = 20;
+            else r.naira = Jara.ReplayReward;
             naira += r.naira;
             return r;
+        }
+
+        /// <summary>Buy one copy of a specific card at the market price. Returns an error or null.</summary>
+        public string BuyCard(Card c)
+        {
+            if (Count(c.Id) >= 2) return "You already have the 2 copies a deck can use";
+            int price = Market.Price(c);
+            if (naira < price) return $"Not enough Jara ({price:N0} needed)";
+            naira -= price; AddCard(c.Id); 
+            if (starterClaimed) TopUpDeck();
+            return null;
         }
 
         // ---- shop ----

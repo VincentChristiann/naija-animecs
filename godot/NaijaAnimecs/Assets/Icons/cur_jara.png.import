@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://5bvhpttfbto3"
-path="res://.godot/imported/cur_naira.png-2c6bcce29033d1cf8795b1bf4b3b150a.ctex"
+uid="uid://cj3annyupy8l3"
+path="res://.godot/imported/cur_jara.png-052638745581dc75a2ca059d2484cbff.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://Assets/Icons/cur_naira.png"
-dest_files=["res://.godot/imported/cur_naira.png-2c6bcce29033d1cf8795b1bf4b3b150a.ctex"]
+source_file="res://Assets/Icons/cur_jara.png"
+dest_files=["res://.godot/imported/cur_jara.png-052638745581dc75a2ca059d2484cbff.ctex"]
 
 [params]
 

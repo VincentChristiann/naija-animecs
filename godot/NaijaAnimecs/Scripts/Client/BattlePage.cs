@@ -721,7 +721,7 @@ namespace Naija.Client
             if (chapter != null && win) { Dialogue.Play(app, chapter.Outro, chapter.Place, () => { if (IsInstanceValid(this)) StoryResult(true); }); return; }
             if (chapter != null) { StoryResult(false); return; }
 
-            int naira = win ? 60 : 15, trophies = win ? 25 : -10;
+            int naira = win ? Jara.WinReward : Jara.LossReward, trophies = win ? 25 : -10;
             bool noPay = false;
             if (online != null) { naira = (int?)onlineOver?["naira"] ?? 0; trophies = (int?)onlineOver?["trophies"] ?? 0; rewarded = true; noPay = naira == 0 && trophies == 0; }
             else if (app.Online.LoggedIn) { naira = 0; trophies = 0; rewarded = true; noPay = true; }   // practice battles never touch a server profile
@@ -736,11 +736,11 @@ namespace Naija.Client
             var box = Ui.Panel(scrim, Skin.Panel, win ? Skin.Gold : Skin.Red, 24, 4f, true, win ? Skin.A(Skin.Gold, 0.5f) : null); box.Center(330, 350, 0, 10);
             Ui.Label(box, win ? "VICTORY!" : "DEFEAT", 48, win ? Skin.TextGold : Skin.Red).TL(0, 18, 330, 64);
             Ui.Label(box, win ? "You beat " + foe.Name : foe.Name + " wins this one", 17, Skin.TextSecondary, HorizontalAlignment.Center, false).TL(0, 84, 330, 24);
-            if (noPay) Ui.Paragraph(box, "Practice match: no rewards. Rated matches against real players pay Naira and trophies.", 14, Skin.TextSecondary, HorizontalAlignment.Center).TL(24, 118, 282, 70);
+            if (noPay) Ui.Paragraph(box, "Practice match: no rewards. Rated matches against real players pay Jara and trophies.", 14, Skin.TextSecondary, HorizontalAlignment.Center).TL(24, 118, 282, 70);
             else
             {
                 var nb = Ui.Panel(box, Skin.PanelDeep, Skin.Ink, 16, 2.5f, false); nb.TL(75, 118, 180, 40);
-                Ui.Icon(nb, "cur_naira", 36).TL(4, 2, 36, 36);
+                Ui.Icon(nb, "cur_jara", 36).TL(4, 2, 36, 36);
                 Ui.Label(nb, "+" + naira, 24, Skin.Naira).TL(40, 0, 136, 38);
                 Ui.Label(box, (trophies >= 0 ? "+" : "") + trophies + " trophies", 20, Colors.White).TL(0, 164, 330, 28);
             }
@@ -750,7 +750,7 @@ namespace Naija.Client
             Anim.PopIn(box, 0f, 0.3f);
         }
 
-        /// <summary>Story result: first clears pay out cards, Naira and gems; defeat offers a retry.</summary>
+        /// <summary>Story result: first clears pay out cards, Jara and gems; defeat offers a retry.</summary>
         void StoryResult(bool win)
         {
             var save = app.Save; SaveData.StoryReward rw = null;
@@ -762,7 +762,7 @@ namespace Naija.Client
                 if (win) { save.wins++; rw = save.ClaimStory(chapter); } else save.losses++;
                 save.Write();
             }
-            else if (win) rw = new SaveData.StoryReward { first = false, naira = 20 };
+            else if (win) rw = new SaveData.StoryReward { first = false, naira = Jara.ReplayReward };
             var next = Story.Chapters.FirstOrDefault(c => c.Id == chapter.Id + 1);
             bool finale = win && next == null;
 
@@ -777,7 +777,7 @@ namespace Naija.Client
             float y = 96;
             if (win && rw != null)
             {
-                var chips = new List<(string icon, string text)> { ("cur_naira", "+" + rw.naira) };
+                var chips = new List<(string icon, string text)> { ("cur_jara", "+" + rw.naira) };
                 if (rw.gems > 0) chips.Add(("cur_gem", "+" + rw.gems));
                 float cw = 96f, x0 = (w - chips.Count * cw - (chips.Count - 1) * 8) / 2f;
                 for (int i = 0; i < chips.Count; i++)

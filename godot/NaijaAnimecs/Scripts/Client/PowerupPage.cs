@@ -8,7 +8,7 @@ namespace Naija.Client
 {
     /// <summary>
     /// Lab tab: the three powerups you take into battle (loadout panel on top, tap a slot to unequip) and one row per
-    /// powerup to upgrade with Naira or equip. Powerups are single-use and fired with Hype, so each row shows its Hype cost.
+    /// powerup to upgrade with Jara or equip. Powerups are single-use and fired with Hype, so each row shows its Hype cost.
     /// </summary>
     public partial class PowerupPage : Page
     {
@@ -112,7 +112,7 @@ namespace Naija.Client
             if (lvl < PowerupDef.MaxLevel)
             {
                 int price = PowerupDef.UpgradeCost(lvl);
-                Ui.PriceBtn(row, price, "cur_naira", save.naira >= price, () => Upgrade(d), 104, 40, 17).TR(8, 8, 104, 40);
+                Ui.PriceBtn(row, price, "cur_jara", save.naira >= price, () => Upgrade(d), 104, 40, 17).TR(8, 8, 104, 40);
             }
             else Ui.Label(row, "MAX", 20, Skin.TextGold).TR(8, 8, 104, 40);
             if (on) Ui.BtnDisabled(row, "EQUIPPED", 104, 34, 13).TR(8, 56, 104, 34);

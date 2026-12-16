@@ -29,7 +29,7 @@ namespace Naija.Client
             float y = top + 62;
             var box = Ui.Panel(this, Skin.Panel, Skin.Ink, 22, 3.5f, true); box.TL(12, y, 366, 372);
             Ui.Label(box, "Log in to play online", 22, Skin.TextGold).TL(0, 14, 366, 32);
-            Ui.Paragraph(box, "Your cards, packs and Naira live on the server, so nobody can fake a collection. Your offline save is untouched.", 13, Skin.TextSecondary, HorizontalAlignment.Center).TL(20, 48, 326, 52);
+            Ui.Paragraph(box, "Your cards, packs and Jara live on the server, so nobody can fake a collection. Your offline save is untouched.", 13, Skin.TextSecondary, HorizontalAlignment.Center).TL(20, 48, 326, 52);
             user = Ui.Input(box, "Username", false); user.TL(20, 108, 326, 44); user.Text = app.Local.authUser ?? "";
             pass = Ui.Input(box, "Password", true); pass.TL(20, 160, 326, 44);
             pass.TextSubmitted += _ => Submit(false);
@@ -78,7 +78,7 @@ namespace Naija.Client
             Ui.BtnGold(row, "CREATE ROOM", () => ChooseRoomMode(), 160, 48, 17).TL(12, 12, 160, 48);
             code = Ui.Input(row, "CODE", false); code.TL(190, 14, 90, 44); code.MaxLength = 4;
             Ui.BtnBlue(row, "JOIN", () => { if (code.Text.Trim().Length == 4) app.Online.Client.Send(new JsonObject { ["t"] = "join_room", ["code"] = code.Text.Trim().ToUpperInvariant() }); }, 66, 44, 16).TL(288, 14, 66, 44);
-            Ui.Paragraph(row, "Rated matches (2+ real players) pay Naira and trophies. Games with bots are practice.", 12, Skin.TextSecondary).TL(14, 70, 340, 40);
+            Ui.Paragraph(row, "Rated matches (2+ real players) pay Jara and trophies. Games with bots are practice.", 12, Skin.TextSecondary).TL(14, 70, 340, 40);
         }
 
         void Mode(float y, string key, string title, string sub, bool enabled)

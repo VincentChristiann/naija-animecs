@@ -94,20 +94,20 @@ def story():
     return c.save("nav_story")
 
 # ---------------------------------------------------------------- currencies
-def naira():
-    c = Canvas(); g = hx("#FFC83D")
+def jara():
+    """The game's own coin: a gold rim around an emerald face with a four-point sparkle."""
+    c = Canvas(); g = hx("#FFC83D"); e = hx("#1FBF8F")
     c.put(lambda d: ell(d, 128, 128, 104, 104, sh(g, 0.8)), outline=8)
-    c.hi(lambda d: ell(d, 128, 128, 86, 86, g))
-    c.hi(lambda d: (ell(d, 128, 128, 86, 86, g), d.pieslice([40*K, 40*K, 216*K, 216*K], 200, 340, fill=lt(g, 0.35))))
-    c.hi(lambda d: (ell(d, 128, 128, 70, 70, sh(g, 0.86)), ell(d, 128, 126, 66, 66, g)))
-    def N_(d):
-        w = 14*K; ink = hx("#7A4A00")
-        d.line([P((92, 176))[0], P((92, 82))[0]], fill=ink, width=w)
-        d.line([P((164, 176))[0], P((164, 82))[0]], fill=ink, width=w)
-        d.line([P((92, 82))[0], P((164, 176))[0]], fill=ink, width=w)
-        for y in (110, 140): d.line([P((76, y))[0], P((180, y))[0]], fill=ink, width=10*K)
-    c.hi(N_)
-    return c.save("cur_naira")
+    c.hi(lambda d: ell(d, 128, 128, 90, 90, g))
+    c.hi(lambda d: (ell(d, 128, 128, 90, 90, g), d.pieslice([38*K, 38*K, 218*K, 218*K], 200, 340, fill=lt(g, 0.35))))
+    c.hi(lambda d: ell(d, 128, 128, 68, 68, sh(e, 0.7)))
+    c.hi(lambda d: ell(d, 128, 126, 64, 64, e))
+    c.hi(lambda d: d.pieslice([64*K, 62*K, 192*K, 190*K], 200, 340, fill=lt(e, 0.3)))
+    def star(d):
+        w = hx("#FFF6D0")
+        d.polygon(P((128, 62), (140, 114), (194, 128), (140, 142), (128, 196), (116, 142), (62, 128), (116, 114)), fill=w)
+    c.hi(star)
+    return c.save("cur_jara")
 
 def gem():
     c = Canvas(); p = hx("#B15CFF")
@@ -202,7 +202,7 @@ def pu_wahala():
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    fns = [shop, cards, battle, lab, story, naira, gem, bolt, hype, pu_jollof, pu_owambe, pu_agbada, pu_danfo, pu_pepper, pu_pride, pu_wahala]
+    fns = [shop, cards, battle, lab, story, jara, gem, bolt, hype, pu_jollof, pu_owambe, pu_agbada, pu_danfo, pu_pepper, pu_pride, pu_wahala]
     ims = [f() for f in fns]
     sheet = Image.new("RGBA", (N * 4, N * 4), hx("#22388F"))
     for i, im in enumerate(ims): sheet.alpha_composite(im, ((i % 4) * N, (i // 4) * N))

@@ -83,3 +83,6 @@ No password reset or email, no spectating, no reconnecting into a running match 
 
 ## Starting out
 A new player (offline or online account) begins with **no cards**. The home screen offers a one-time **Starter Pack**: 3 different cards, Common and/or Rare only. Decks may hold 3 to 12 cards; new cards fill an unfilled deck automatically, and opponents bring as many cards as you do. Old saves that were never played are reset to this beginning; saves with progress keep their cards.
+
+## Money and prices
+The currency is **Jara** (saved fields are still called `naira` so old saves keep working). New players start with 400 Jara, which buys nothing; a win pays 180 (a loss 45), story chapters pay 240 to 1,200 the first time. Packs: Street 900, Legend 3,600. Any card can also be bought directly from its sheet in CARDS. Its price is the tier (Common 600, Rare 2,400, Epic 9,000, Unique 26,000, Legendary 70,000) scaled by how strong that card is within its tier (x0.8 to x1.4), so the strongest Legendary costs about 98,000. `Market.Price` in `Core/Economy.cs` is the formula.

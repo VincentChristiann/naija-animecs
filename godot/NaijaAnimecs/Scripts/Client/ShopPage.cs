@@ -40,14 +40,14 @@ namespace Naija.Client
                         Chrome.Sync(head);
                         Ceremony = new PackCeremony(app, pendingDef, cards, fresh, () => app.Go(pendingDef.Id == "starter" ? new HomePage() : new ShopPage())); Ceremony.Start(); break;
                     }
-                case "sold": app.Toast("Sold spare cards for " + ((int)m["naira"]).ToString("N0") + " Naira"); app.Go(new ShopPage()); break;
+                case "sold": app.Toast("Sold spare cards for " + ((int)m["naira"]).ToString("N0") + " Jara"); app.Go(new ShopPage()); break;
                 case "error": waiting = false; break;
             }
         }
         void ServerBuy(PackDef def)
         {
             if (waiting) return;
-            if (def.Price > app.Save.naira) { app.Toast("Not enough Naira. Win battles to earn more."); return; }
+            if (def.Price > app.Save.naira) { app.Toast("Not enough Jara. Win battles to earn more."); return; }
             waiting = true; beforeOwned = app.Save.Owned(); pendingDef = def; app.Online.BuyPack(def.Id);
         }
 
@@ -62,7 +62,7 @@ namespace Naija.Client
             y = FreePackTile(content, y) + 12;
             y = PackRow(content, y) + 12;
             y = SellTile(content, y) + 10;
-            pity = Ui.Label(content, "", 13, Skin.TextSecondary, HorizontalAlignment.Center, false); pity.TL(12, y, 366, 22); y += 28;
+            pity = Ui.Label(content, "", 13, Skin.TextSecondary, HorizontalAlignment.Center, false); pity.TL(12, y, 366, 40); y += 48;
             content.CustomMinimumSize = new Vector2(Theme_W, y);
             RefreshPity();
 
@@ -78,7 +78,7 @@ namespace Naija.Client
         async void DelayedOpenFree() { await app.Wait(0.35f); if (IsInstanceValid(this)) OpenFree(); }
 
         void RefreshPity() =>
-            pity.Text = $"Street Pack: an Epic or better is guaranteed within {Math.Max(1, Packs.PityEvery - app.Save.pity)} pack(s)";
+            pity.Text = $"Street Pack: Epic+ guaranteed within {Math.Max(1, Packs.PityEvery - app.Save.pity)} pack(s)\nWant one specific card? Open CARDS and tap it to buy it.";
 
         // ------------------------------------------------------------------ tiles
         float FreePackTile(Control parent, float y)
@@ -87,7 +87,7 @@ namespace Naija.Client
             var tile = Ui.Panel(parent, starter ? Skin.Hex("#5B4A12") : Skin.PanelRaised, starter ? Skin.Gold : Skin.Ink, 18, 3f, true); tile.TL(12, y, 366, 96);
             PackArt(tile, starter ? Skin.Gold : Skin.Green, 54, 74).TL(14, 11, 54, 74);
             Ui.Label(tile, starter ? "STARTER PACK" : "FREE PACK", 24, starter ? Skin.TextGold : Colors.White, HorizontalAlignment.Left).TL(82, 8, 200, 30);
-            Ui.Label(tile, starter ? "3 cards · Common & Rare · one time" : "3 cards · every " + Packs.FreePackHours + " hours", 13, Skin.TextSecondary, HorizontalAlignment.Left, false).TL(82, 40, 200, 20);
+            Ui.Label(tile, starter ? "Common & Rare · one time" : "3 cards · every " + Packs.FreePackHours + " hours", 13, Skin.TextSecondary, HorizontalAlignment.Left, false).TL(82, 40, 200, 20);
             timer = Ui.Label(tile, "", 16, Skin.TextGold, HorizontalAlignment.Left); timer.TL(82, 60, 150, 24);
             openBtn = Ui.BtnGold(tile, "OPEN", starter ? OpenStarter : OpenFree, 104, 52, 24); openBtn.TR(12, 22, 104, 52);
             Anim.Pulse(openBtn, 0.045f, 3f);
@@ -112,7 +112,7 @@ namespace Naija.Client
             Ui.Paragraph(tile, def.Blurb, 13, Colors.White, HorizontalAlignment.Center).TL(10, 156, 158, 36);
             Ui.Paragraph(tile, def.OddsLine(), 10, Skin.Lighten(face, 0.8f), HorizontalAlignment.Center).TL(8, 196, 162, 40);
             bool can = app.Save.naira >= def.Price;
-            Ui.PriceBtn(tile, def.Price, "cur_naira", can, () => Buy(def), 150, 42, 20).TL(14, 248, 150, 42);
+            Ui.PriceBtn(tile, def.Price, "cur_jara", can, () => Buy(def), 150, 42, 20).TL(14, 248, 150, 42);
         }
 
         float SellTile(Control parent, float y)
@@ -123,7 +123,7 @@ namespace Naija.Client
             Ui.Icon(tile, "nav_cards", 56).TL(12, 16, 56, 56);
             Ui.Label(tile, "SPARE CARDS", 20, Colors.White, HorizontalAlignment.Left).TL(78, 10, 170, 28);
             Ui.Paragraph(tile, copies == 0 ? "No extras yet (you keep 2 of each)" : copies + " extra copies you can't use in a deck", 12, Skin.TextSecondary).TL(78, 40, 160, 34);
-            if (copies > 0) Ui.PriceBtn(tile, value, "cur_naira", true, Sell, 104, 40, 18).TR(12, 24, 104, 40);
+            if (copies > 0) Ui.PriceBtn(tile, value, "cur_jara", true, Sell, 104, 40, 18).TR(12, 24, 104, 40);
             else Ui.BtnDisabled(tile, "SELL", 104, 40, 18).TR(12, 24, 104, 40);
             return y + 88;
         }
@@ -134,14 +134,14 @@ namespace Naija.Client
             if (app.Online.LoggedIn) { app.Online.SellExtras(); return; }
             int got = app.Save.SellExtras();
             if (got <= 0) return;
-            app.Save.Write(); app.Toast("Sold spare cards for " + got.ToString("N0") + " Naira"); app.Go(new ShopPage());
+            app.Save.Write(); app.Toast("Sold spare cards for " + got.ToString("N0") + " Jara"); app.Go(new ShopPage());
         }
 
         void Buy(PackDef def)
         {
             if (app.Online.LoggedIn) { ServerBuy(def); return; }
             var save = app.Save;
-            if (save.naira < def.Price) { app.Toast("Not enough Naira. Win battles to earn more."); return; }
+            if (save.naira < def.Price) { app.Toast("Not enough Jara. Win battles to earn more."); return; }
             save.naira -= def.Price;
             var res = Packs.Open(def, new Random(), save.pity);
             if (def.Pity) save.pity = res.Pity;

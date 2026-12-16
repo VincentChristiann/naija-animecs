@@ -43,7 +43,7 @@ namespace Naija.Tests
 
         [Test] public void LaterPacksTopUpAShortDeck()
         {
-            var p = new Naija.Server.Profile(); var rng = new Random(3);
+            var p = new Naija.Server.Profile { naira = 5000 }; var rng = new Random(3);
             p.BuyPack("starter", rng, out _);
             p.BuyPack("street", rng, out _);
             Assert.AreEqual(8, p.deck.Count);
@@ -83,6 +83,57 @@ namespace Naija.Tests
                 }
                 TestContext.Progress.WriteLine($"starter deck vs ch{chId}: {wins * 100 / N}%");
             }
+        }
+    }
+}
+
+namespace Naija.Tests
+{
+    public class MarketTests
+    {
+        [Test] public void PricesRiseWithTierAndPowerAndAreRoundedTo50()
+        {
+            var byTier = Roster.All.GroupBy(c => c.Rarity).ToDictionary(g => g.Key, g => g.Select(Market.Price).ToList());
+            var order = new[] { Rarity.Common, Rarity.Rare, Rarity.Epic, Rarity.Unique, Rarity.Legendary };
+            for (int i = 1; i < order.Length; i++)
+                Assert.Greater(byTier[order[i]].Min(), byTier[order[i - 1]].Max(), order[i] + " must cost more than every " + order[i - 1]);
+            foreach (var c in Roster.All) Assert.AreEqual(0, Market.Price(c) % 50, c.Id);
+            foreach (var g in Roster.All.GroupBy(c => c.Rarity).Where(g => g.Count() > 1))
+            {
+                var strongest = g.OrderByDescending(Market.Power).First(); var weakest = g.OrderBy(Market.Power).First();
+                Assert.Greater(Market.Price(strongest), Market.Price(weakest), g.Key + " strongest vs weakest");
+            }
+        }
+
+        [Test] public void NothingIsAffordableOnStartingJara()
+        {
+            Assert.Less(Jara.Start, Roster.All.Min(Market.Price));
+            Assert.Less(Jara.Start, Packs.Street.Price);
+        }
+
+        [Test] public void SellingPacksNeverPaysMoreThanTheyCost()
+        {
+            foreach (var p in Packs.Shop)
+            {
+                double total = p.Weights.Sum(), perCard = 0;
+                for (int i = 0; i < p.Weights.Length; i++) perCard += p.Weights[i] / total * Packs.SellValue((Rarity)i);
+                Assert.Less(perCard * p.Size, p.Price, p.Id + " resale");
+            }
+        }
+
+        [Test] public void BuyingACardChargesAndAddsIt()
+        {
+            var p = new Naija.Server.Profile { naira = 100000 }; var c = Roster.All.First(x => x.Rarity == Rarity.Common);
+            int price = Market.Price(c);
+            Assert.IsNull(p.BuyCard(c.Id)); Assert.AreEqual(100000 - price, p.naira); Assert.AreEqual(1, p.Count(c.Id));
+            Assert.IsNull(p.BuyCard(c.Id)); Assert.IsNotNull(p.BuyCard(c.Id), "a deck can only use 2");
+            Assert.IsNotNull(new Naija.Server.Profile().BuyCard(c.Id), "broke");
+        }
+
+        [Test] public void PrintPriceTable()
+        {
+            if (Environment.GetEnvironmentVariable("NAIJA_TUNE") != "1") Assert.Ignore("set NAIJA_TUNE=1");
+            foreach (var c in Roster.All.OrderBy(c => c.Rarity).ThenBy(Market.Price)) TestContext.Progress.WriteLine($"{c.Rarity,-9} {c.Name,-22} power {Market.Power(c),5:0.0}  {Market.Price(c),6:N0}");
         }
     }
 }

@@ -105,6 +105,8 @@ namespace Naija.Server
                     }
                 case "sell_extras":
                     { int got = s.Profile.SellExtras(); Accounts.Dirty = true; s.Send(new JsonObject { ["t"] = "sold", ["naira"] = got, ["profile"] = Wire.ProfileJson(s.Profile) }); break; }
+                case "buy_card":
+                    { var err = s.Profile.BuyCard(Wire.Str(m, "id") ?? ""); if (err != null) s.Error(err); else Accounts.Dirty = true; s.Send(ProfileMsg(s)); break; }
                 case "upgrade":
                     { var err = s.Profile.Upgrade(Wire.Str(m, "id") ?? ""); if (err != null) { s.Error(err); s.Send(ProfileMsg(s)); break; } Accounts.Dirty = true; s.Send(ProfileMsg(s)); break; }
                 case "set_deck":

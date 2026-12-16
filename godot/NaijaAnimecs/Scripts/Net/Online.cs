@@ -106,6 +106,7 @@ namespace Naija.Net
 
         // ------------------------------------------------------------------ server-side shop / lab
         public void BuyPack(string pack) => Client.Send(new JsonObject { ["t"] = "buy_pack", ["pack"] = pack });
+        public void BuyCard(string id) => Client.Send(new JsonObject { ["t"] = "buy_card", ["id"] = id });
         public void SellExtras() => Client.Send(new JsonObject { ["t"] = "sell_extras" });
         public void Upgrade(string id) => Client.Send(new JsonObject { ["t"] = "upgrade", ["id"] = id });
     }

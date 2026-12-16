@@ -12,7 +12,7 @@ namespace Naija.Server
     public class Profile
     {
         public string playerName = "Player";
-        public int naira = 300, gems = 20, trophies, wins, losses;
+        public int naira = Jara.Start, gems = 20, trophies, wins, losses;
         public List<CardCount> collection = new();
         public List<string> deck = new();
         public List<PowerupLevel> powerups = new();
@@ -98,13 +98,24 @@ namespace Naija.Server
             }
             else
             {
-                if (naira < def.Price) return "Not enough Naira";
+                if (naira < def.Price) return "Not enough Jara";
                 naira -= def.Price;
             }
             var res = Packs.Open(def, rng, pity);
             if (def.Pity) pity = res.Pity;
             foreach (var id in res.Cards) AddCard(id);
             packsOpened++; cards = res.Cards; TopUpDeck();
+            return null;
+        }
+
+        public string BuyCard(string id)
+        {
+            if (!Roster.TryGet(id, out var c)) return "Unknown card";
+            if (Count(id) >= 2) return "You already have the 2 copies a deck can use";
+            int price = Market.Price(c);
+            if (naira < price) return "Not enough Jara";
+            naira -= price; AddCard(id);
+            if (starterClaimed) TopUpDeck();
             return null;
         }
 
@@ -123,7 +134,7 @@ namespace Naija.Server
             int lvl = Level(id);
             if (lvl >= PowerupDef.MaxLevel) return "Already max level";
             int price = PowerupDef.UpgradeCost(lvl);
-            if (naira < price) return "Not enough Naira";
+            if (naira < price) return "Not enough Jara";
             naira -= price;
             var e = powerups.FirstOrDefault(p => p.id == id);
             if (e == null) powerups.Add(new PowerupLevel { id = id, level = lvl + 1 }); else e.level = lvl + 1;

@@ -93,7 +93,7 @@ namespace Naija.Core
                           "Conductor Bisi", "Oya enter! Na 'Oshodi, Oshodi, Oshodi!' First, you go collect my fare... with your cards!"),
                 Outro = L("Conductor Bisi", "Haba! You beat me. Take am, na your fare change.",
                           "Mama Oracle", "Good. But Lagos big. Mama Ngozi's kitchen dey next."),
-                RewardCards = new[] { "pidgin_poet" }, RewardNaira = 80, Rule = "Tutorial fight. Deploy cards, then use moves!" },
+                RewardCards = new[] { "pidgin_poet" }, RewardNaira = 240, Rule = "Tutorial fight. Deploy cards, then use moves!" },
 
             new Chapter { Id = 2, Title = "Mama Put Cook-Off", Place = "Yaba, Lagos", Mode = Mode.Duel,
                 Blurb = "Mama Ngozi's army is hard to kill: she heals everything. Burn through her.",
@@ -102,7 +102,7 @@ namespace Naija.Core
                           "Tunde", "Aunty, I no come for food. I come for the cook-off crown."),
                 Outro = L("Mama Ngozi", "Hmm. The boy get fire. Take this card. She go wipe tears... of your enemies.",
                           "Tunde", "Thank you, Aunty!"),
-                RewardCards = new[] { "influencer" }, RewardNaira = 100, Rule = "Mama Ngozi has +38% HP, heals a lot and can Jollof Boost. Use burn and big hits." },
+                RewardCards = new[] { "influencer" }, RewardNaira = 300, Rule = "Mama Ngozi has +38% HP, heals a lot and can Jollof Boost. Use burn and big hits." },
 
             new Chapter { Id = 3, Title = "Motor Park Showdown", Place = "Ojota, Lagos", Mode = Mode.Duel,
                 Blurb = "Chief Agbero collects 'park fee'. His fighters stun you, so spread your threats.",
@@ -110,7 +110,7 @@ namespace Naija.Core
                 Intro = L("Chief Agbero", "Who send you? Park fee na double today, my friend.",
                           "Tunde", "I no get money, but I get cards."),
                 Outro = L("Chief Agbero", "Okay okay, I respect. Make we no fight again. Take this card, she dey light up the whole park."),
-                RewardCards = new[] { "nepa_wizard" }, RewardNaira = 120, Rule = "Chief Agbero stuns your fighters and has a Pepper Soup powerup." },
+                RewardCards = new[] { "nepa_wizard" }, RewardNaira = 360, Rule = "Chief Agbero stuns your fighters and has a Pepper Soup powerup." },
 
             new Chapter { Id = 4, Title = "Owambe Tag Team", Place = "Ibadan", Mode = Mode.Teams,
                 Blurb = "A 2v2 party brawl! You and Owambe Spinner against DJ Spinz and his crew.",
@@ -124,7 +124,7 @@ namespace Naija.Core
                           "Tunde", "Ah, we get party to win.",
                           "Ally", "Don't worry Tunde, I go cover your back!"),
                 Outro = L("DJ Spinz", "Una wan finish my party? Fine... take my drum. Na the ancestors dey play am."),
-                RewardCards = new[] { "talking_drum" }, RewardNaira = 150, Rule = "2v2: win as a team. Your partner is an AI ally." },
+                RewardCards = new[] { "talking_drum" }, RewardNaira = 450, Rule = "2v2: win as a team. Your partner is an AI ally." },
 
             new Chapter { Id = 5, Title = "Ring of Otun", Place = "Abeokuta", Mode = Mode.Duel, Boss = true,
                 Blurb = "BOSS. Otun Titan is a wall of muscle. Stun him and keep your own fighters alive.",
@@ -132,7 +132,7 @@ namespace Naija.Core
                 Intro = L("Otun Titan", "Many don try, many don fall. The ring no dey forgive.",
                           "Mama Oracle", "He is big, but even mountains get cracks. Stun him and strike!"),
                 Outro = L("Otun Titan", "Eh! I never see this one before. The ring is yours. Take my belt... I mean, my card."),
-                RewardCards = new[] { "wrestler_otun" }, RewardNaira = 200, RewardGems = 10, Rule = "Boss: Otun Titan has +18% HP and a deadly Powerbomb. Stun him!" },
+                RewardCards = new[] { "wrestler_otun" }, RewardNaira = 600, RewardGems = 10, Rule = "Boss: Otun Titan has +18% HP and a deadly Powerbomb. Stun him!" },
 
             new Chapter { Id = 6, Title = "Senator's Gala", Place = "Abuja", Mode = Mode.FreeForAll,
                 Blurb = "A free-for-all at the Senator's party. Everyone is your enemy. Survive!",
@@ -145,7 +145,7 @@ namespace Naija.Core
                 Intro = L("Senator Oga", "Welcome to Abuja! Here, na who get connection get everything.",
                           "Tunde", "Four of us, one winner... na so dem set am?"),
                 Outro = L("Senator Oga", "I dey impressed. Chop these cards as 'palliative'."),
-                RewardCards = new[] { "amapiano_queen", "igbo_sage" }, RewardNaira = 180, Rule = "Free-for-all: everyone fights everyone. The guests have +35% HP." },
+                RewardCards = new[] { "amapiano_queen", "igbo_sage" }, RewardNaira = 540, Rule = "Free-for-all: everyone fights everyone. The guests have +35% HP." },
 
             new Chapter { Id = 7, Title = "Yaba Tech Heist", Place = "Yaba, Lagos", Mode = Mode.Duel,
                 Blurb = "Zara.exe has hacked the street cards. Her Series A strike hits your whole board.",
@@ -153,7 +153,7 @@ namespace Naija.Core
                 Intro = L("Zara.exe", "Your cards are 2004. Let me upgrade you.",
                           "Tunde", "My cards get culture, na that one no fit upload."),
                 Outro = L("Zara.exe", "Error 404... your weakness not found. Take this, it's open source."),
-                RewardCards = new[] { "tech_bro" }, RewardNaira = 200, Rule = "Zara has +7% HP, +1 Vibe per turn, area damage and a Wahala Bomb." },
+                RewardCards = new[] { "tech_bro" }, RewardNaira = 600, Rule = "Zara has +7% HP, +1 Vibe per turn, area damage and a Wahala Bomb." },
 
             new Chapter { Id = 8, Title = "Eclipse Over Eko", Place = "Eko Atlantic", Mode = Mode.Duel, Boss = true,
                 Blurb = "FINAL BOSS. The Jaga Phantom, spirit of the underworld, wants every legend's card.",
@@ -164,7 +164,7 @@ namespace Naija.Core
                 Outro = L("Jaga Phantom", "Impossible... the street... remembers you.",
                           "Mama Oracle", "You are a legend now, Tunde. The Starboy card is yours.",
                           "Tunde", "Na so e start. Naija go win!"),
-                RewardCards = new[] { "wizkid_sun", "nigerian_mother" }, RewardNaira = 400, RewardGems = 25, Rule = "FINAL BOSS: +10% HP, +1 Vibe per turn and two powerups." },
+                RewardCards = new[] { "wizkid_sun", "nigerian_mother" }, RewardNaira = 1200, RewardGems = 25, Rule = "FINAL BOSS: +10% HP, +1 Vibe per turn and two powerups." },
         };
 
         public static Chapter Get(int id) => Chapters.First(c => c.Id == id);

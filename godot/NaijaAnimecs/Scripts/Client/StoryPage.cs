@@ -228,7 +228,7 @@ namespace Naija.Client
             float total = 0;
             if (!cleared)
             {
-                items.Add((x => RewardChip(rewards, "cur_naira", "+" + ch.RewardNaira, x, 20), 86)); total += 90;
+                items.Add((x => RewardChip(rewards, "cur_jara", "+" + ch.RewardNaira, x, 20), 86)); total += 90;
                 if (ch.RewardGems > 0) { items.Add((x => RewardChip(rewards, "cur_gem", "+" + ch.RewardGems, x, 20), 70)); total += 74; }
                 foreach (var cid in ch.RewardCards)
                 {
@@ -237,7 +237,7 @@ namespace Naija.Client
                     items.Add((x => { var m = CardView.Mini(rewards, card, 64, -1, false, false); m.TL(x, 0, 64, 64 * 1.28f); if (have == 0) Ui.Chip(rewards, "NEW", Skin.Red, Skin.Ink, x + 46, -6, 36, 16, 10); }, 64)); total += 68;
                 }
             }
-            else { items.Add((x => RewardChip(rewards, "cur_naira", "+20", x, 20), 80)); total += 84; }
+            else { items.Add((x => RewardChip(rewards, "cur_jara", "+" + Jara.ReplayReward, x, 20), 80)); total += 84; }
             rx = (w - (total - 4)) / 2f;
             foreach (var (draw, iw) in items) { draw(rx); rx += iw + 4; }
             y += 100;

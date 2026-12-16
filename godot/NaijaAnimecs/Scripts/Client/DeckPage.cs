@@ -11,7 +11,7 @@ namespace Naija.Client
     /// </summary>
     public partial class DeckPage : Page
     {
-        Control deckHost, gridContent; Label collected;
+        Control deckHost, gridContent; Label collected; Chrome.Header head;
         Rarity? filter; float top, bottom;
         readonly List<Panel> chips = new(); readonly List<Label> chipLabels = new();
         const float PanelY = 48f, PanelH = 200f, Tile = 54f;
@@ -22,8 +22,9 @@ namespace Naija.Client
             Ui.PageBackground(this);
             float chipsY = top + PanelY + PanelH + 8f;
             gridContent = Ui.ScrollArea(this, chipsY + 40f, NavBar.Height(bottom) + 4, out _);
-            Chrome.TopBar(this, top, "CARDS", false, false);
-            collected = Ui.Label(this, "", 14, Skin.TextSecondary, HorizontalAlignment.Right, false); collected.TR(16, top + 8, 170, 28);
+            head = Chrome.TopBar(this, top, "CARDS", true, false);
+            if (app.Online.LoggedIn) { app.Online.Message += OnNet; netHooked = true; }
+            collected = Ui.Label(this, "", 13, Skin.TextSecondary, HorizontalAlignment.Right, false); collected.TR(136, top + 8, 120, 28);
             deckHost = Ui.Node(this, "DeckHost"); deckHost.TL(12, top + PanelY, 366, PanelH);
             ChipRow(chipsY);
             RefreshDeck(); RefreshGrid();
@@ -129,7 +130,7 @@ namespace Naija.Client
         string WhyNot(Card c)
         {
             var save = app.Save;
-            if (save.Count(c.Id) == 0) return "Not owned yet. Find it in card packs.";
+            if (save.Count(c.Id) == 0) return "Not owned yet. Buy it below or find it in packs.";
             if (save.deck.Count >= Game.DeckSize) return "Deck is full. Remove a card first.";
             int inDeck = save.deck.Count(id => id == c.Id);
             if (inDeck >= 2) return "Max 2 copies of a card per deck.";
@@ -143,9 +144,32 @@ namespace Naija.Client
         void ShowForGrid(Card c)
         {
             string why = WhyNot(c);
-            if (why == null) app.ShowCardDetail(c, "ADD TO DECK", () => Add(c));
-            else app.ShowCardDetail(c, null, null, false, why);
+            int price = app.Save.Count(c.Id) < 2 ? Market.Price(c) : -1;   // a deck can use 2 copies, so nothing more to buy
+            if (why == null) app.ShowCardDetail(c, "ADD TO DECK", () => Add(c), false, null, price, () => BuyCard(c));
+            else app.ShowCardDetail(c, null, null, false, why, price, () => BuyCard(c));
         }
+
+        void BuyCard(Card c)
+        {
+            if (app.Online.LoggedIn)
+            {
+                if (app.Save.naira < Market.Price(c)) { app.Toast("Not enough Jara"); return; }
+                app.Online.BuyCard(c.Id); app.Toast("Buying " + c.Name + "...");   // the server's reply refreshes the page
+                return;
+            }
+            var err = app.Save.BuyCard(c);
+            if (err != null) { app.Toast(err); return; }
+            app.Save.Write(); AudioHub.Play("pack_burst"); app.Toast("Bought " + c.Name + "!");
+            RefreshDeck(); RefreshGrid(); Chrome.Sync(head);
+        }
+
+        bool netHooked;
+        void OnNet(System.Text.Json.Nodes.JsonObject m)
+        {
+            if (!IsInstanceValid(this) || IsQueuedForDeletion()) return;
+            if ((string)m["t"] == "profile") { RefreshDeck(); RefreshGrid(); Chrome.Sync(head); }
+        }
+        public override void _ExitTree() { if (netHooked) app.Online.Message -= OnNet; }
 
         void Add(Card c) { if (WhyNot(c) != null) return; app.Save.deck.Add(c.Id); app.Save.Write(); RefreshDeck(); RefreshGrid(); }
         void Remove(Card c)
