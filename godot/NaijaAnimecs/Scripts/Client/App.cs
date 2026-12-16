@@ -5,16 +5,6 @@ using Naija.Core;
 
 namespace Naija.Client
 {
-    public abstract partial class Page : Control
-    {
-        protected App app => App.I;
-        /// <param name="top">safe-area inset at the top (layout units)</param>
-        /// <param name="bottom">safe-area inset at the bottom</param>
-        public abstract void Build(float top, float bottom);
-        /// <summary>A fresh copy of this page (used when the window is resized).</summary>
-        public virtual Page Clone() => (Page)Activator.CreateInstance(GetType());
-    }
-
     /// <summary>Scene root: owns the save, the current page, the overlay layer, toasts and the card sheet.</summary>
     public partial class App : Control
     {

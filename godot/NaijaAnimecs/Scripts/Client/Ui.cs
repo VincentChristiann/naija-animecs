@@ -127,7 +127,7 @@ namespace Naija.Client
                 foreach (var (x, y) in new[] { (i, n / 2 - (n / 2 - d)), (i, n / 2 + (n / 2 - d) - 1) })
                     if (x >= 0 && x < n && y >= 0 && y < n) img.SetPixel(x, y, new Color(1, 1, 1, 0.055f));
             }
-            for (int c = 0; c < 4; c++) { int cx = n / 2 + (c % 2 == 0 ? 0 : 0), cy = n / 2; for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) img.SetPixel(cx + dx, cy + dy, new Color(1, 0.85f, 0.4f, 0.07f)); break; }
+            for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) img.SetPixel(n / 2 + dx, n / 2 + dy, new Color(1, 0.85f, 0.4f, 0.07f));   // centre dot
             lattice = ImageTexture.CreateFromImage(img); return lattice;
         }
 
