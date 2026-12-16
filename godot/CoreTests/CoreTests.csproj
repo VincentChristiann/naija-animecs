@@ -2,6 +2,8 @@
   <!-- Rules-engine tests. Run without Godot:  cd godot/CoreTests && dotnet test -->
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
+    <!-- Run on whichever .NET runtime is installed (8, 9, 10...), so no .NET 8 install is needed. -->
+    <RollForward>Major</RollForward>
     <LangVersion>latest</LangVersion>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <IsPackable>false</IsPackable>

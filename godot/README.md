@@ -6,8 +6,10 @@ rebuilt for Godot.
 
 ## Run it
 1. Install **Godot 4.4.x, the ".NET" (C#) edition** from godotengine.org. It is a zip: unzip and run, no installer.
-2. Install the **.NET 8 SDK** (Godot's C# edition needs it on the PATH). If an installer is blocked by permissions, a
-   per-user install works: run Microsoft's `dotnet-install.ps1 -Channel 8.0` (Windows) or `dotnet-install.sh --channel 8.0`.
+2. Install the **.NET SDK, version 8 or newer** (Godot's C# edition needs one on the PATH). **.NET 8, 9 and 10 all work**:
+   the project targets `net8.0`, and newer SDKs build it fine, so don't install an older one if you already have 10. If an
+   installer is blocked by permissions, a per-user install works: run Microsoft's `dotnet-install.ps1 -Channel 10.0`
+   (Windows) or `dotnet-install.sh --channel 10.0`.
 3. Godot Project Manager > **Import** > pick `godot/NaijaAnimecs/project.godot`.
 4. First open imports the assets and builds the C# solution (a minute). Press **F5** to play.
    The window is a 390x844 phone layout; resize it freely, the layout stretches.
