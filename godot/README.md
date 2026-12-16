@@ -5,7 +5,7 @@ not be installed on the target machine. The rules engine is the same C# port of 
 rebuilt for Godot.
 
 ## Run it
-1. Install **Godot 4.4.x, the ".NET" (C#) edition** from godotengine.org. It is a zip: unzip and run, no installer.
+1. Install **Godot 4.8, the ".NET" (C#) edition** (`Godot_v4.8-stable_mono_win64.zip`, not the plain build, which cannot run C#) from godotengine.org. It is a zip: unzip and run, no installer.
 2. Install the **.NET SDK, version 8 or newer** (Godot's C# edition needs one on the PATH). **.NET 8, 9 and 10 all work**:
    the project targets `net8.0`, and newer SDKs build it fine, so don't install an older one if you already have 10. If an
    installer is blocked by permissions, a per-user install works: run Microsoft's `dotnet-install.ps1 -Channel 10.0`
