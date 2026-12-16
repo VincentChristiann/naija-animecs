@@ -29,6 +29,7 @@ namespace Naija.Client
             float contentH = NodeTop * 2 + (n - 1) * StepY + 60f;
             content.CustomMinimumSize = new Vector2(Skin.W, contentH);
 
+            Scenery(contentH);
             // road first, nodes on top
             var pts = Story.Chapters.Select((c, i) => NodePos(i, contentH)).ToList();
             for (int i = 0; i < n - 1; i++) Road(pts[i], pts[i + 1], save.StoryUnlocked(Story.Chapters[i + 1].Id));
@@ -82,6 +83,35 @@ namespace Naija.Client
             return new Vector2(xs[i % xs.Length], contentH - NodeTop - 30 - i * StepY);
         }
 
+        /// <summary>Soft terrain blobs, little Lagos skyline silhouettes and sparkles so the map isn't an empty field.</summary>
+        void Scenery(float contentH)
+        {
+            var rng = new Random(11);
+            for (int i = 0; i < 16; i++)
+            {
+                float w = 110 + (float)rng.NextDouble() * 130, h = 50 + (float)rng.NextDouble() * 50;
+                float x = (float)rng.NextDouble() * (Skin.W - w * 0.6f) - w * 0.2f, y = 30 + (float)rng.NextDouble() * (contentH - 90);
+                bool warm = i % 3 == 0;
+                var blob = Ui.Panel(content, warm ? new Color(0.95f, 0.55f, 0.25f, 0.07f) : new Color(0.55f, 0.45f, 1f, 0.08f), null, (int)(h / 2), 0, false); blob.TL(x, y, w, h);
+                blob.MouseFilter = Control.MouseFilterEnum.Ignore;
+            }
+            for (int i = 0; i < 9; i++)     // skyline strips
+            {
+                float baseY = 80 + i * (contentH - 160) / 8f + (float)rng.NextDouble() * 40, x0 = (i % 2 == 0 ? 6f : Skin.W - 96f);
+                for (int k = 0; k < 6; k++)
+                {
+                    float bw = 10 + (float)rng.NextDouble() * 8, bh = 14 + (float)rng.NextDouble() * 34;
+                    var b = Ui.Rect(content, new Color(0.08f, 0.05f, 0.30f, 0.38f)); b.TL(x0 + k * 14f, baseY - bh, bw, bh); b.MouseFilter = Control.MouseFilterEnum.Ignore;
+                    if (rng.Next(3) == 0) { var win = Ui.Rect(content, new Color(1f, 0.85f, 0.4f, 0.55f)); win.TL(x0 + k * 14f + 3, baseY - bh + 4, 3, 3); win.MouseFilter = Control.MouseFilterEnum.Ignore; }
+                }
+            }
+            for (int i = 0; i < 40; i++)
+            {
+                var s = Ui.Rect(content, new Color(1, 1, 1, 0.10f + (float)rng.NextDouble() * 0.2f)); float sz = 1.5f + (float)rng.NextDouble() * 2f;
+                s.TL((float)rng.NextDouble() * (Skin.W - 4), (float)rng.NextDouble() * contentH, sz, sz); s.MouseFilter = Control.MouseFilterEnum.Ignore;
+            }
+        }
+
         void Road(Vector2 a, Vector2 b, bool open)
         {
             var pts = new List<Vector2>();
@@ -110,8 +140,8 @@ namespace Naija.Client
             float size = ch.Boss ? 86f : 70f;
             var holder = Ui.Node(content, "Chapter " + ch.Id); holder.TL(pos.X - size / 2f, pos.Y - size / 2f, size, size);
 
-            Color face = cleared ? Skin.Green : current ? Skin.Gold : Skin.Disabled;
-            Color edge = cleared ? Skin.GreenEdge : current ? Skin.GoldEdge : Skin.DisabledEdge;
+            Color face = cleared ? Skin.Green : current ? Skin.Gold : Skin.Hex("#4A3F8C");
+            Color edge = cleared ? Skin.GreenEdge : current ? Skin.GoldEdge : Skin.Hex("#2B2360");
             if (current) { var halo = Ui.Panel(holder, Skin.A(Skin.Hex("#FFE27A"), 0.30f), null, (int)(size / 2 + 12), 0, false); halo.TL(-12, -12, size + 24, size + 24); Anim.Pulse(halo, 0.1f, 3f); }
             var lip = Ui.Panel(holder, edge, Skin.Ink, (int)(size / 2), 3.5f, true); lip.TL(0, 0, size, size);
             var disc = Ui.Panel(lip, face, null, (int)(size / 2) - 3, 0, false); disc.TL(3, 3, size - 6, size - 9);

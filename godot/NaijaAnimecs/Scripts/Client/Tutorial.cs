@@ -31,6 +31,7 @@ namespace Naija.Client
             var dim = new Color(0.02f, 0.03f, 0.14f, 0.80f);
             Rect2 hole = target.HasValue ? target.Value.Grow(6) : new Rect2(W / 2, H / 2, 0, 0);
             hole = hole.Intersection(new Rect2(0, 0, W, H));
+            hole = new Rect2(Mathf.Floor(hole.Position.X), Mathf.Floor(hole.Position.Y), 0, 0).Expand(new Vector2(Mathf.Ceil(hole.End.X), Mathf.Ceil(hole.End.Y)));  // whole pixels: no seams
             void Block(float x, float y, float w, float h)
             {
                 if (w <= 0 || h <= 0) return;

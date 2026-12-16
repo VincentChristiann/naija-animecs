@@ -81,7 +81,7 @@ namespace Naija.Client
                 new() { Title = "Your hand", Text = "Tap a card, then tap DEPLOY to put it on your board. Stronger cards cost more Vibes.", Target = () => R(handRow) },
                 new() { Title = "Vibes", Text = "Vibes are your energy. They refill every turn and pay for deploying and using moves.", Target = () => R(vibesText?.GetParent<Control>()) },
                 new() { Title = "Your fighters", Text = "Tap a fighter to see its moves. Each fighter can act once per turn. Moves can hit, heal, shield or stun.", Target = () => R(boardHolders[me.Pid]) },
-                new() { Title = "Hype and powerups", Text = "Acting fills the Hype meter. Spend Hype on a powerup for a big swing. Each powerup works once per battle.", Target = () => { var a = R(powerRow); var b = R(hypeFill?.GetParent<Control>()); return a.HasValue && b.HasValue ? a.Value.Merge(b.Value) : a; } },
+                new() { Title = "Hype and powerups", Text = "Acting fills the Hype meter. Spend Hype on a powerup for a big swing. Each powerup works once per battle.", Target = () => { var a = R(powerRow); var b = R(hypeFill?.GetParent()?.GetParent<Control>()); return a.HasValue && b.HasValue ? a.Value.Merge(b.Value) : a; } },
                 new() { Title = "End your turn", Text = "Done acting? Tap END TURN. After round 14 every fighter takes growing damage, so don't stall!", Target = () => R(endTurnBtn) },
             };
             Tutorial.Run(app, steps, () => { app.Save.seenTutorial = true; app.Save.Write(); });
@@ -204,6 +204,7 @@ namespace Naija.Client
             var foes = order.Where(p => p.Team != me.Team).ToList(); var partners = order.Where(p => p.Team == me.Team).ToList();
             foreach (var p in foes) { y = AddBoard(p, y); }
 
+            Divider(y + logH / 2f);
             var logBox = Ui.Panel(this, new Color(0.06f, 0.08f, 0.2f, 0.9f), null, 12, 0, false); logBox.TL(14, y, 362, logH);
             logText = Ui.Label(logBox, "", 13, Skin.TextSecondary, HorizontalAlignment.Center, false, true); logText.TL(8, 0, 346, logH);
             y += logH + gapV;
@@ -218,6 +219,7 @@ namespace Naija.Client
             y += powerH + gapV;
 
             foreach (var p in partners) { y = AddBoard(p, y); }
+            Zone(y, bhMe, true);
             var mine = Ui.Node(this, "MyBoard"); mine.TL(14, y, 362, bhMe); boardHolders[me.Pid] = mine;
             y += bhMe;
 
@@ -235,9 +237,26 @@ namespace Naija.Client
 
         float gapV = 8f;
 
+        /// <summary>Tinted arena floor behind one side's board: red for foes, green for you and your partner.</summary>
+        void Zone(float y, float h, bool friendly)
+        {
+            Color c = friendly ? new Color(0.10f, 0.75f, 0.50f) : new Color(0.92f, 0.20f, 0.34f);
+            var z = Ui.Panel(this, new Color(c.R, c.G, c.B, 0.13f), new Color(c.R, c.G, c.B, 0.38f), 20, 2f, false); z.TL(6, y - 5, 378, h + 10); z.MouseFilter = MouseFilterEnum.Ignore;
+            var sheen = Ui.Gradient(z, new Color(1, 1, 1, 0.10f), new Color(1, 1, 1, 0f)); sheen.TL(2, 2, 374, Mathf.Min(34f, h * 0.3f));
+            sheen.MouseFilter = MouseFilterEnum.Ignore;
+        }
+
+        /// <summary>Glowing divider with a VS badge between the two sides.</summary>
+        void Divider(float y)
+        {
+            var line = Ui.Gradient(this, new Color(1f, 0.85f, 0.35f, 0f), new Color(1f, 0.85f, 0.35f, 0.55f)); line.TL(14, y - 1, 181, 2); line.MouseFilter = MouseFilterEnum.Ignore;
+            var line2 = Ui.Gradient(this, new Color(1f, 0.85f, 0.35f, 0.55f), new Color(1f, 0.85f, 0.35f, 0f)); line2.TL(195, y - 1, 181, 2); line2.MouseFilter = MouseFilterEnum.Ignore;
+        }
+
         float AddBoard(Player p, float y)
         {
             float h = multi ? rowH : bhOther;
+            Zone(y, h, p.Team == me.Team);
             var holder = Ui.Node(this, "Board " + p.Name); holder.TL(14, y, 362, h);
             boardHolders[p.Pid] = holder;
             return y + h + gapV + (multi ? 4f : 0f);
