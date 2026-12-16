@@ -44,6 +44,11 @@ namespace Naija.Core
         public readonly List<Fighter> Board = new List<Fighter>();
         public int Vibes, MaxVibes;
         public bool IsAi, Eliminated;
+        // Story-foe modifiers (defaults leave normal play untouched).
+        public double HpMult = 1.0;                        // multiplies HP of every fighter this player deploys
+        public int BonusVibes;                             // extra Vibes each turn on top of MaxVibes
+        public List<Card> StartBoard = new List<Card>();   // fighters already on the field at game start
+        public string AiStyle = "balanced";                // balanced | aggressive | controller | defender
         public int Hype;                                   // 0..Game.MaxHype
         public readonly List<PowerupSlot> Powerups = new List<PowerupSlot>();
         public bool OutOfCards => Board.Count == 0 && Hand.Count == 0 && Deck.Count == 0;
@@ -80,6 +85,11 @@ namespace Naija.Core
                 p.Deck = new List<Card>(p.Deck);
                 Shuffle(p.Deck);
                 for (int i = 0; i < StartHand; i++) Draw(p);
+                foreach (var card in p.StartBoard.Take(BoardSize))
+                {
+                    var f = Deploy(p, card); f.Acted = false;
+                    Say($"{p.Name} starts with {card.Name} on the field!");
+                }
             }
             StartTurn();
         }
@@ -169,7 +179,8 @@ namespace Naija.Core
 
         Fighter Deploy(Player p, Card card)
         {
-            var f = new Fighter { Uid = ++uid, Card = card, Owner = p.Pid, Hp = card.Hp, MaxHpOverride = card.Hp };
+            int hp = Math.Max(1, (int)Math.Round(card.Hp * p.HpMult));
+            var f = new Fighter { Uid = ++uid, Card = card, Owner = p.Pid, Hp = hp, MaxHpOverride = hp };
             f.Acted = true; // summoning sickness
             p.Board.Add(f);
             return f;
@@ -266,7 +277,7 @@ namespace Naija.Core
             var p = Active;
             TurnNo++;
             p.MaxVibes = Math.Min(MaxVibes, p.MaxVibes + 1);
-            p.Vibes = p.MaxVibes;
+            p.Vibes = Math.Min(MaxVibes, p.MaxVibes + p.BonusVibes);
             Draw(p);
             Say($"--- Turn {TurnNo}: {p.Name} ({p.Vibes} Vibes) ---");
             int rnd = (TurnNo - 1) / Players.Count + 1;

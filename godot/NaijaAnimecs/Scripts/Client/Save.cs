@@ -25,6 +25,7 @@ namespace Naija.Client
         public long freePackReadyTicks;
         public int packsOpened;
         public bool seenShop;
+        public List<int> storyDone = new();     // cleared chapter ids
 
         // ---- collection ----
         public int Count(string id) => collection.FirstOrDefault(c => c.id == id)?.count ?? 0;
@@ -46,6 +47,29 @@ namespace Naija.Client
         public List<PowerupSlot> BattleSlots() =>
             equipped.Where(id => Powerups.TryGet(id, out _)).Take(Game.MaxPowerups)
                     .Select(id => new PowerupSlot(Powerups.Get(id), PowerupLvl(id))).ToList();
+
+        // ---- story ----
+        public bool StoryCleared(int id) => storyDone.Contains(id);
+        public bool StoryUnlocked(int id) => id <= 1 || storyDone.Contains(id - 1);
+        public int StoryNextId => Story.Chapters.FirstOrDefault(c => !storyDone.Contains(c.Id))?.Id ?? 0;
+
+        public class StoryReward { public int naira, gems; public List<string> cards = new(); public bool first; }
+
+        /// <summary>Applies a chapter win: first clear pays the full reward and unlocks cards; replays pay a small fee.</summary>
+        public StoryReward ClaimStory(Chapter ch)
+        {
+            var r = new StoryReward { first = !StoryCleared(ch.Id) };
+            if (r.first)
+            {
+                r.naira = ch.RewardNaira; r.gems = ch.RewardGems; r.cards.AddRange(ch.RewardCards);
+                storyDone.Add(ch.Id);
+                foreach (var id in ch.RewardCards) AddCard(id);
+                gems += r.gems;
+            }
+            else r.naira = 20;
+            naira += r.naira;
+            return r;
+        }
 
         // ---- shop ----
         public double FreePackSecondsLeft()

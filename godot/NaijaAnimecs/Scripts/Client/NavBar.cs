@@ -25,13 +25,14 @@ namespace Naija.Client
             AddTab(tabs, Tab.Cards, "CARDS", "nav_cards", 1, active, () => app.Go(new DeckPage()), DeckPip(app.Save));
             AddTab(tabs, Tab.Battle, "BATTLE", "nav_battle", 2, active, () => app.Go(new HomePage()), false);
             AddTab(tabs, Tab.Lab, "LAB", "nav_lab", 3, active, () => app.Go(new PowerupPage()), LabPip(app.Save));
-            AddTab(tabs, Tab.Story, "STORY", "nav_story", 4, active, () => app.Toast("Story Mode is coming in the next update"), false, true);
+            AddTab(tabs, Tab.Story, "STORY", "nav_story", 4, active, () => app.Go(new StoryPage()), StoryPip(app.Save));
             return bar;
         }
 
         static Color Hex(string h) => Skin.Hex(h);
 
         public static bool ShopPip(SaveData s) => s.FreePackReady || !s.seenShop;
+        public static bool StoryPip(SaveData s) => s.storyDone.Count == 0;
         public static bool DeckPip(SaveData s) => Decks.Validate(s.DeckCards(), s.Owned()) != null;
         public static bool LabPip(SaveData s)
         {

@@ -6,23 +6,34 @@ using Naija.Core;
 
 namespace Naija.Client
 {
-    /// <summary>Portrait 1v1 battle vs a bot: boards, hand, Hype meter, powerups, move sheet, result screen.</summary>
+    /// <summary>
+    /// Portrait battle vs bots: quick 1v1 or a story chapter (1v1, 2v2 with an AI partner, or free-for-all).
+    /// 1v1 gives both boards big cards; with 3+ other players their boards become compact rows so everything fits.
+    /// </summary>
     public partial class BattlePage : Page
     {
         enum Mode { Idle, PickTarget, PickPowerupTarget, BotTurn, Over }
         static readonly string[] FoeNames = { "Chief Agbero", "Mama Ngozi", "Oga Senator", "Zara.exe", "Baba Fuji", "Danfo Don" };
 
+        readonly Chapter chapter;
         Game g; Player me, foe;
-        Control enemyBoard, allyBoard, handRow, powerRow, sheetHolder, actionBar;
+        List<Player> others = new();                       // everyone except you, in seat order
+        readonly Dictionary<int, Control> boardHolders = new();
+        Control handRow, powerRow, sheetHolder, actionBar;
         Label logText, roundText, vibesText, hypeValue, banner;
         Panel hypeFill; Ui.GameButton endTurnBtn;
-        float top, bottom;
+        float top, bottom, trackW = 108f;
         Mode mode = Mode.Idle;
         Fighter pendingFighter; int pendingMove = -1, pendingPower = -1;
         HashSet<int> targetUids = new();
-        int selectedHand = -1; bool rewarded; int logShown;
+        int selectedHand = -1; bool rewarded, botRunning; int logShown;
+        // layout
+        bool multi; float bhMe = 150, bhOther = 150, rowH = 104;
         readonly Dictionary<int, Control> fighterRects = new();
-        const float HypeTrack = 240f;
+
+        public BattlePage() { }
+        public BattlePage(Chapter ch) { chapter = ch; }
+        public override Page Clone() => new BattlePage(chapter);
 
         public override void Build(float t, float b)
         {
@@ -31,11 +42,16 @@ namespace Naija.Client
             var err = Decks.Validate(save.DeckCards(), save.Owned());
             if (err != null) { BuildBlocked(err); return; }
 
-            var rng = new Random();
-            string foeName = FoeNames[rng.Next(FoeNames.Length)];
-            var foePower = Powerups.All.OrderBy(_ => rng.Next()).Take(2).Select(d => new PowerupSlot(d, 1 + rng.Next(2))).ToList();
-            g = Game.NewDuel(save.playerName, foeName, save.DeckCards(), Decks.BuildRandom(rng), save.BattleSlots(), foePower);
-            me = g.Players[0]; foe = g.Players[1];
+            if (chapter != null) g = Story.Build(chapter, save.playerName, save.DeckCards(), save.BattleSlots());
+            else
+            {
+                var rng = new Random();
+                string foeName = FoeNames[rng.Next(FoeNames.Length)];
+                var foePower = Powerups.All.OrderBy(_ => rng.Next()).Take(2).Select(d => new PowerupSlot(d, 1 + rng.Next(2))).ToList();
+                g = Game.NewDuel(save.playerName, foeName, save.DeckCards(), Decks.BuildRandom(rng), save.BattleSlots(), foePower);
+            }
+            me = g.Players[0]; others = g.Players.Skip(1).ToList(); foe = others.First(p => p.Team != me.Team);
+            multi = others.Count > 1;
             BuildLayout();
             Refresh();
         }
@@ -51,44 +67,75 @@ namespace Naija.Client
         }
 
         // ------------------------------------------------------------------ layout
+        // Top to bottom: header | opponents | log | hype + powerups | (partner) | your board | deploy bar | hand | vibes + end turn.
+        // Heights adapt to the screen: on tall phones the cards get taller (more portrait visible); on short ones rows shrink.
         void BuildLayout()
         {
             Ui.PageBackground(this);
+            float H = app.CanvasHeight;
             var foeGlow = Ui.Gradient(this, new Color(0.85f, 0.12f, 0.25f, 0.34f), new Color(0.85f, 0.12f, 0.25f, 0f)); foeGlow.TL(0, 0, 390, 300);
             var allyGlow = Ui.Gradient(this, new Color(0.05f, 0.6f, 0.45f, 0f), new Color(0.05f, 0.6f, 0.45f, 0.32f)); allyGlow.SetAnchorsPreset(Control.LayoutPreset.BottomWide); allyGlow.OffsetTop = -360; allyGlow.OffsetBottom = 0;
 
-            float H = app.CanvasHeight;
-            // fixed blocks: top 36 | foe board 150 | log 26 | hype 34 | powerups 78 | ally board 150 | hand 112 | bottom bar 60
-            float fixedH = 36 + 150 + 26 + 34 + 78 + 150 + 36 + 90 + 76;
-            float spare = Mathf.Max(0, H - top - bottom - fixedH - 8);
-            float gap = Mathf.Clamp(spare / 7f, 4f, 30f);
+            const float headerH = 36, logH = 26, powerH = 54, handH = 100, barH = 76, actionH = 32;
+            float handY = H - bottom - barH - handH;
+            float actionY = handY - actionH - 6;
+            float usable = actionY - (top + headerH);                 // space for everything between header and deploy bar
+            int boards = others.Count + (me != null ? 1 : 0);
+
+            int nOther = others.Count;
+            if (!multi)
+            {
+                // duel: two big boards share what is left
+                float fixedH = logH + powerH;
+                float gap = 8f;
+                float bh = Mathf.Clamp((usable - fixedH - gap * 4) / 2f, 150f, 206f);
+                bhMe = bhOther = bh;
+                float spare = usable - fixedH - 2 * bh;
+                gapV = Mathf.Clamp(spare / 4f, 5f, 26f);
+            }
+            else
+            {
+                // 2v2 / FFA: three compact rows + your board; shrink rows then your board on short screens
+                rowH = 104; bhMe = 150;
+                float need() => nOther * rowH + logH + powerH + bhMe + 6 * 10;
+                while (need() > usable && rowH > 88) rowH -= 2;
+                while (need() > usable && bhMe > 128) bhMe -= 2;
+                float spare = usable - (nOther * rowH + logH + powerH + bhMe);
+                gapV = Mathf.Clamp(spare / 6f, 4f, 16f);
+            }
 
             float y = top;
-            var fb = Ui.Panel(this, Skin.PanelDeep, Skin.Enemy, 17, 2.5f, true); fb.TL(14, y, 200, 36);
-            Ui.Label(fb, foe.Name, 17, Colors.White).Fill();
-            var rb = Ui.Panel(this, Skin.PanelDeep, Skin.Ink, 17, 2.5f, true); rb.TL(266, y, 110, 36);
+            var fb = Ui.Panel(this, Skin.PanelDeep, Skin.Enemy, 17, 2.5f, true); fb.TL(14, y, 200, headerH);
+            string headline = chapter != null ? $"Ch.{chapter.Id} · {chapter.Title}" : foe.Name;
+            var hl = Ui.Label(fb, headline, 17, Colors.White); hl.Fill(6, 0, 6, 0); Ui.FitText(hl, 10);
+            var rb = Ui.Panel(this, Skin.PanelDeep, Skin.Ink, 17, 2.5f, true); rb.TL(266, y, 110, headerH);
             roundText = Ui.Label(rb, "Round 1", 16, Skin.TextGold); roundText.Fill();
-            Ui.Btn(this, "X", Skin.PanelRaised, Skin.Hex("#24357A"), () => app.Go(new HomePage()), 36, 36, 16).TL(222, y, 36, 36);
+            Ui.Btn(this, "X", Skin.PanelRaised, Skin.Hex("#24357A"), LeaveBattle, 36, 36, 16).TL(222, y, 36, 36);
+            y += headerH + gapV;
 
-            y += 36 + gap;
-            enemyBoard = Ui.Node(this, "EnemyBoard"); enemyBoard.TL(14, y, 362, 150); y += 150 + gap;
-            var logBox = Ui.Panel(this, new Color(0.06f, 0.08f, 0.2f, 0.9f), null, 12, 0, false); logBox.TL(14, y, 362, 26);
-            logText = Ui.Label(logBox, "", 13, Skin.TextSecondary, HorizontalAlignment.Center, false, true); logText.TL(8, 0, 346, 26);
-            y += 26 + gap;
+            // opponents (foes first, then your partner)
+            var order = others.Where(p => p.Team != me.Team).Concat(others.Where(p => p.Team == me.Team)).ToList();
+            var foes = order.Where(p => p.Team != me.Team).ToList(); var partners = order.Where(p => p.Team == me.Team).ToList();
+            foreach (var p in foes) { y = AddBoard(p, y); }
 
-            var hm = Ui.Panel(this, Skin.PanelDeep, Skin.Ink, 17, 2.5f, true); hm.TL(14, y, 362, 34);
-            Ui.Icon(hm, "cur_hype", 26).TL(6, 4, 26, 26);
-            Ui.Label(hm, "HYPE", 15, Skin.Hype, HorizontalAlignment.Left).TL(36, 0, 50, 32);
-            var track = Ui.Panel(hm, Skin.Shade(Skin.Hype, 0.30f), null, 8, 0, false); track.TL(86, 9, HypeTrack - 30, 16);
+            var logBox = Ui.Panel(this, new Color(0.06f, 0.08f, 0.2f, 0.9f), null, 12, 0, false); logBox.TL(14, y, 362, logH);
+            logText = Ui.Label(logBox, "", 13, Skin.TextSecondary, HorizontalAlignment.Center, false, true); logText.TL(8, 0, 346, logH);
+            y += logH + gapV;
+
+            // hype meter and the three powerup orbs share one row
+            var hm = Ui.Panel(this, Skin.PanelDeep, Skin.Ink, 17, 2.5f, true); hm.TL(14, y + 4, 196, 38);
+            Ui.Icon(hm, "cur_hype", 28).TL(6, 4, 28, 28);
+            var track = Ui.Panel(hm, Skin.Shade(Skin.Hype, 0.30f), null, 8, 0, false); track.TL(38, 11, trackW, 16);
             hypeFill = Ui.Panel(track, Skin.Hype, null, 8, 0, false); hypeFill.TL(0, 0, 0, 16);
-            hypeValue = Ui.Label(hm, "0", 18, Colors.White, HorizontalAlignment.Right); hypeValue.TL(300, 0, 52, 32);
-            y += 34 + gap;
+            hypeValue = Ui.Label(hm, "0", 18, Colors.White, HorizontalAlignment.Right); hypeValue.TL(38 + trackW + 2, 0, 196 - 38 - trackW - 8, 34);
+            powerRow = Ui.Node(this, "Powerups"); powerRow.TL(214, y, 162, powerH);
+            y += powerH + gapV;
 
-            powerRow = Ui.Node(this, "Powerups"); powerRow.TL(14, y, 362, 78); y += 78 + gap;
-            allyBoard = Ui.Node(this, "AllyBoard"); allyBoard.TL(14, y, 362, 150); y += 150 + gap;
-            const float handH = 90f;
-            float handY = H - bottom - 76f - handH;
-            actionBar = Ui.Node(this, "HandActions"); actionBar.TL(14, handY - 38, 362, 32);
+            foreach (var p in partners) { y = AddBoard(p, y); }
+            var mine = Ui.Node(this, "MyBoard"); mine.TL(14, y, 362, bhMe); boardHolders[me.Pid] = mine;
+            y += bhMe;
+
+            actionBar = Ui.Node(this, "HandActions"); actionBar.TL(14, actionY, 362, actionH);
             handRow = Ui.Node(this, "Hand"); handRow.TL(14, handY, 362, handH);
 
             var vb = Ui.Panel(this, Skin.PanelDeep, Skin.Ink, 20, 2.5f, true); vb.BC(-107, bottom + 12, 150, 44);
@@ -96,8 +143,24 @@ namespace Naija.Client
             vibesText = Ui.Label(vb, "1/1", 22, Colors.White, HorizontalAlignment.Left); vibesText.TL(46, 0, 98, 40);
             endTurnBtn = Ui.BtnGold(this, "End Turn", EndTurn, 190, 52, 22); endTurnBtn.BC(87, bottom + 8, 190, 52);
 
-            banner = Ui.Label(this, "", 18, Skin.TextGold); banner.BC(0, bottom + 66, 360, 28);
+            banner = Ui.Label(this, "", 17, Skin.TextGold); banner.TL(14, actionY, 362, actionH);
             sheetHolder = Ui.Node(this, "SheetHolder"); sheetHolder.Fill();
+        }
+
+        float gapV = 8f;
+
+        float AddBoard(Player p, float y)
+        {
+            float h = multi ? rowH : bhOther;
+            var holder = Ui.Node(this, "Board " + p.Name); holder.TL(14, y, 362, h);
+            boardHolders[p.Pid] = holder;
+            return y + h + gapV + (multi ? 4f : 0f);
+        }
+
+        void LeaveBattle()
+        {
+            if (mode == Mode.Over) return;
+            if (chapter != null) app.Go(new StoryPage()); else app.Go(new HomePage());
         }
 
         // ------------------------------------------------------------------ refresh
@@ -105,13 +168,17 @@ namespace Naija.Client
         {
             if (g == null || !IsInstanceValid(this)) return;
             fighterRects.Clear();
-            RenderBoard(enemyBoard, foe, false);
-            RenderBoard(allyBoard, me, true);
+            foreach (var p in others) RenderBoard(boardHolders[p.Pid], p);
+            RenderBoard(boardHolders[me.Pid], me);
             RenderHand(); RenderPowerups(); RenderStatus();
-            if (g.Over && mode != Mode.Over) { mode = Mode.Over; ShowResult(); }
+            bool out_ = me.Eliminated && !g.Players.Any(p => p.Team == me.Team && !p.Eliminated);   // free-for-all: you are out
+            if ((g.Over || out_) && mode != Mode.Over) { mode = Mode.Over; ShowResult(); }
+            else if (!g.Over && g.Active.Pid != me.Pid && mode != Mode.Over && !botRunning) BotTurn();
             // events need on-screen rects, so wait one frame for layout
             CallDeferred(nameof(ProcessEvents));
         }
+
+        bool Won => g.Over && g.WinnerTeam == me.Team;
 
         void RenderStatus()
         {
@@ -119,68 +186,87 @@ namespace Naija.Client
             roundText.Text = "Round " + round;
             vibesText.Text = me.Vibes + "/" + me.MaxVibes;
             hypeValue.Text = me.Hype.ToString();
-            float w = HypeTrack - 30;
-            var tw = hypeFill.CreateTween(); tw.TweenProperty(hypeFill, "size:x", w * me.Hype / Game.MaxHype, 0.25f).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
+            var tw = hypeFill.CreateTween(); tw.TweenProperty(hypeFill, "size:x", trackW * me.Hype / Game.MaxHype, 0.25f).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
             if (g.Log.Count > logShown || logText.Text == "") { logText.Text = g.Log.Count > 0 ? g.Log[g.Log.Count - 1].Trim() : ""; logShown = g.Log.Count; }
             bool myTurn = g.Active == me && !g.Over && mode != Mode.BotTurn;
-            banner.Text = mode == Mode.BotTurn ? foe.Name + " is thinking..."
+            banner.Text = me.Eliminated && !g.Over ? "You are out - watching your partner"
+                        : mode == Mode.BotTurn ? g.Active.Name + " is thinking..."
                         : mode == Mode.PickTarget ? "Pick a target (tap elsewhere to cancel)"
                         : mode == Mode.PickPowerupTarget ? "Pick a fighter that already acted" : "";
             endTurnBtn.Enabled = myTurn; endTurnBtn.Modulate = myTurn ? Colors.White : new Color(1, 1, 1, 0.55f);
         }
 
-        void RenderBoard(Control holder, Player p, bool ally)
+        /// <summary>Colour-coded name tag that straddles the top edge of a board; gold outline when it is that player's turn.</summary>
+        void Tag(Control holder, Player p, string label, Color col)
+        {
+            if (!multi) return;
+            bool active = !g.Over && g.Active == p;
+            float w = Mathf.Clamp(14 + label.Length * 7.2f, 44, 150);
+            var pill = Ui.Panel(holder, Skin.Shade(col, 0.55f), active ? Skin.Gold : Skin.Ink, 8, active ? 2.5f : 2f, true, active ? Skin.A(Skin.Gold, 0.7f) : null);
+            pill.TL(6, -9, w, 17);
+            var l = Ui.Label(pill, label, 11, active ? Skin.TextGold : Colors.White, HorizontalAlignment.Center, true); l.Fill(0, 0, 0, 1);
+            pill.ZIndex = 5;
+        }
+
+        void RenderBoard(Control holder, Player p)
         {
             Ui.Clear(holder);
-            var team = ally ? Skin.Ally : Skin.Enemy;
+            bool mineBoard = p == me, partner = !mineBoard && p.Team == me.Team;
+            bool ally = mineBoard;                                   // "ally" styling = fighters you control
+            var team = partner ? Skin.Ally : mineBoard ? Skin.Ally : Skin.Enemy;
+            bool compact = multi && !mineBoard;
+            float h = holder.Size.Y;
             for (int i = 0; i < Game.BoardSize; i++)
             {
                 float x = i * 125f;
                 if (i < p.Board.Count)
                 {
                     var f = p.Board[i];
-                    var v = BuildFighter(holder, f, ally); v.TL(x, 0, 112, 150);
+                    var v = BuildFighter(holder, f, mineBoard, h, compact, partner); v.TL(x, 0, 112, h);
                     fighterRects[f.Uid] = v;
                 }
                 else
                 {
-                    var slot = Ui.Panel(holder, new Color(0.05f, 0.07f, 0.16f, 0.55f), Skin.A(team, 0.5f), 14, 2.5f, false); slot.TL(x, 0, 112, 150);
-                    Ui.Label(slot, "+", 42, new Color(1, 1, 1, 0.3f)).TL(0, 38, 112, 50);
-                    Ui.Label(slot, ally ? "Deploy here" : "Empty", 12, Skin.TextSecondary, HorizontalAlignment.Center, false).TL(0, 92, 112, 18);
+                    var slot = Ui.Panel(holder, new Color(0.05f, 0.07f, 0.16f, 0.55f), Skin.A(team, 0.5f), 14, 2.5f, false); slot.TL(x, 0, 112, h);
+                    float plus = compact ? 30 : 42;
+                    Ui.Label(slot, "+", (int)plus, new Color(1, 1, 1, 0.3f)).TL(0, h * 0.5f - (compact ? 26 : 34), 112, plus + 8);
+                    Ui.Label(slot, mineBoard ? "Deploy here" : partner ? "Partner slot" : "Empty", 12, Skin.TextSecondary, HorizontalAlignment.Center, false).TL(0, h * 0.5f + (compact ? 8 : 20), 112, 18);
                 }
             }
+            Tag(holder, p, mineBoard ? "YOU" : p.Name, team);
         }
 
-        Control BuildFighter(Node parent, Fighter f, bool ally)
+        Control BuildFighter(Node parent, Fighter f, bool mine, float h, bool compact, bool partner)
         {
             bool isTarget = targetUids.Contains(f.Uid);
-            var team = ally ? Skin.Ally : Skin.Enemy;
-            bool ready = ally && g.Active == me && !f.Acted && f.StunTurns <= 0 && mode == Mode.Idle;
+            var team = mine || partner ? Skin.Ally : Skin.Enemy;
+            bool ready = mine && g.Active == me && !f.Acted && f.StunTurns <= 0 && mode == Mode.Idle;
             var outline = isTarget ? Skin.Gold : (ready ? Colors.White : team);
             var box = Ui.Panel(parent, Skin.PanelRaised, outline, 16, isTarget ? 5f : 3.5f, true, isTarget ? Skin.A(Skin.Gold, 0.8f) : null);
-            box.Size = new Vector2(112, 150);
+            box.Size = new Vector2(112, h);
             if (isTarget) Anim.Pulse(box, 0.04f, 5f);
 
-            var artFrame = Ui.Panel(box, Skin.RarityDark(f.Card.Rarity), null, 10, 0, false); artFrame.TL(5, 5, 102, 82);
+            // vertical rhythm: compact rows put the HP bar on the art so the portrait keeps its height
+            float artH = compact ? h - 42 : h - 68;
+            var artFrame = Ui.Panel(box, Skin.RarityDark(f.Card.Rarity), null, 10, 0, false); artFrame.TL(5, 5, 102, artH);
             artFrame.ClipChildren = CanvasItem.ClipChildrenMode.AndDraw;
-            var art = new TextureRect
-            {
-                Texture = Ui.Portrait(f.Card.Id), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered,
-                MouseFilter = Control.MouseFilterEnum.Ignore, TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmaps
-            };
-            artFrame.AddChild(art); art.Fill();
-            if (f.Acted && ally) art.Modulate = new Color(0.65f, 0.65f, 0.65f);
+            var art = Ui.PlaceArt(artFrame, f.Card.Id, 102, artH, compact ? 0.12f : 0.2f);
+            if (f.Acted && mine) art.Modulate = new Color(0.65f, 0.65f, 0.65f);
 
-            Ui.Panel(box, Skin.RarityBase(f.Card.Rarity), null, 2, 0, false).TL(5, 88, 102, 4);
-            var nm = Ui.Label(box, f.Name, 14, Colors.White); nm.TL(2, 92, 108, 18); Ui.FitText(nm, 9);
+            float ry = 5 + artH + 1;
+            Ui.Panel(box, Skin.RarityBase(f.Card.Rarity), null, 2, 0, false).TL(5, ry, 102, 4);
+            var nm = Ui.Label(box, f.Name, compact ? 12 : 14, Colors.White); nm.TL(2, ry + 4, 108, compact ? 15 : 18); Ui.FitText(nm, 8);
 
-            var hpBg = Ui.Panel(box, Skin.PanelDeep, null, 6, 0, false); hpBg.TL(6, 112, 100, 15);
             float frac = Mathf.Clamp(f.Hp / (float)f.MaxHp, 0f, 1f);
-            if (frac > 0) Ui.Panel(hpBg, Skin.Red.Lerp(Skin.Hp, frac), null, 6, 0, false).TL(0, 0, Mathf.Max(8, 100 * frac), 15);
-            Ui.Label(hpBg, f.Hp + "/" + f.MaxHp, 10, Colors.White, HorizontalAlignment.Center).TL(0, 0, 100, 14);
+            Node hpParent = compact ? artFrame : box;
+            float hpX = compact ? 4 : 6, hpW = compact ? 94 : 100, hpH = compact ? 13 : 15, hpY = compact ? artH - 17 : h - 38;
+            var hpBg = Ui.Panel(hpParent, compact ? new Color(0.04f, 0.06f, 0.18f, 0.88f) : Skin.PanelDeep, null, 6, 0, false); hpBg.TL(hpX, hpY, hpW, hpH);
+            if (frac > 0) Ui.Panel(hpBg, Skin.Red.Lerp(Skin.Hp, frac), null, 6, 0, false).TL(0, 0, Mathf.Max(8, hpW * frac), hpH);
+            Ui.Label(hpBg, f.Hp + "/" + f.MaxHp, compact ? 9 : 10, Colors.White, HorizontalAlignment.Center).TL(0, 0, hpW, hpH - 1);
 
-            Ui.Label(box, "ATK " + f.Atk, 11, Skin.Atk, HorizontalAlignment.Left, false).TL(8, 130, 50, 16);
-            Ui.Label(box, "DEF " + f.Def, 11, Skin.Def, HorizontalAlignment.Right, false).TL(54, 130, 50, 16);
+            float stY = compact ? h - 18 : h - 20; int sfs = compact ? 10 : 11;
+            Ui.Label(box, "ATK " + f.Atk, sfs, Skin.Atk, HorizontalAlignment.Left, false).TL(8, stY, 50, 16);
+            Ui.Label(box, "DEF " + f.Def, sfs, Skin.Def, HorizontalAlignment.Right, false).TL(54, stY, 50, 16);
 
             float sx = 4;
             if (f.Shield > 0) sx = Chip(artFrame, sx, "SH " + f.Shield, Skin.Vibes);
@@ -188,10 +274,10 @@ namespace Naija.Client
             if (f.BurnTurns > 0) sx = Chip(artFrame, sx, "BURN", Skin.Atk);
             if (f.Taunt > 0) sx = Chip(artFrame, sx, "TAUNT", Skin.Red);
             if (f.Buffs.Count > 0) sx = Chip(artFrame, sx, "+ATK", Skin.Hp);
-            if (ally && f.Acted && f.StunTurns <= 0) Ui.Label(artFrame, "done", 11, new Color(1, 1, 1, 0.8f), HorizontalAlignment.Right, false).TL(40, 66, 58, 14);
+            if (mine && f.Acted && f.StunTurns <= 0) Ui.Label(artFrame, "done", 11, new Color(1, 1, 1, 0.8f), HorizontalAlignment.Right, false).TL(40, artH - 16, 58, 14);
 
             int uid = f.Uid;
-            Ui.Tappable(box, () => OnFighterTap(uid, ally), false);
+            Ui.Tappable(box, () => OnFighterTap(uid, mine), false);
             return box;
         }
 
@@ -208,15 +294,16 @@ namespace Naija.Client
             Ui.Clear(handRow); Ui.Clear(actionBar);
             int n = me.Hand.Count;
             if (selectedHand >= n) selectedHand = -1;
-            float cw = 68f, step = n <= 1 ? 0 : Mathf.Min(cw + 8, (362f - cw) / (n - 1));
+            float cw = n <= 4 ? 78f : n == 5 ? 72f : 68f, ch = cw * 1.28f;
+            float step = n <= 1 ? 0 : Mathf.Min(cw + 8, (362f - cw) / (n - 1));
             float total = n == 0 ? 0 : cw + step * (n - 1), x0 = (362f - total) / 2f;
             for (int i = 0; i < n; i++)
             {
                 var c = me.Hand[i];
                 bool affordable = c.Cost <= me.Vibes && me.Board.Count < Game.BoardSize && g.Active == me;
-                var cell = Ui.Node(handRow, "HandSlot"); cell.TL(x0 + i * step, i == selectedHand ? 0 : 3, cw, 87);
-                if (i == selectedHand) Ui.Panel(cell, new Color(0, 0, 0, 0), Skin.Gold, 16, 3.5f, false, Skin.A(Skin.Gold, 0.85f)).TL(-4, -4, cw + 8, 95);
-                var v = CardView.Mini(cell, c, cw, -1, false, !affordable); v.TL(0, 0, cw, cw * 1.28f);
+                var cell = Ui.Node(handRow, "HandSlot"); cell.TL(x0 + i * step, i == selectedHand ? 0 : 4, cw, ch);
+                if (i == selectedHand) Ui.Panel(cell, new Color(0, 0, 0, 0), Skin.Gold, 16, 3.5f, false, Skin.A(Skin.Gold, 0.85f)).TL(-4, -4, cw + 8, ch + 8);
+                var v = CardView.Mini(cell, c, cw, -1, false, !affordable); v.TL(0, 0, cw, ch);
                 int idx = i; Ui.Tappable(v, () => OnHandTap(idx), false);
             }
             if (selectedHand >= 0 && selectedHand < n)
@@ -244,20 +331,20 @@ namespace Naija.Client
             int n = me.Powerups.Count;
             for (int i = 0; i < 3; i++)
             {
-                float cx = 362f / 2f + (i - 1) * 100f;
+                float cx = 27f + i * 54f;
                 if (i >= n)
                 {
-                    Ui.Panel(powerRow, new Color(1, 1, 1, 0.07f), null, 28, 0, false).TL(cx - 28, 0, 56, 56);
+                    Ui.Panel(powerRow, new Color(1, 1, 1, 0.07f), null, 23, 0, false).TL(cx - 23, 4, 46, 46);
                     continue;
                 }
                 var s = me.Powerups[i];
                 bool ready = !s.Used && me.Hype >= s.Def.HypeCost;
-                if (ready) { var halo = Ui.Panel(powerRow, new Color(1f, 0.75f, 0.2f, 0.35f), null, 36, 0, false); halo.TL(cx - 36, -7, 72, 72); Anim.Pulse(halo, 0.08f, 4f); }
-                var edge = Ui.Panel(powerRow, s.Used ? Skin.PanelDeep : ready ? Skin.Hype : Skin.Disabled, Skin.Ink, 29, 3f, true); edge.TL(cx - 29, 0, 58, 58);
-                var pic = Ui.Icon(edge, "pu_" + s.Def.Id, 44); pic.TL(7, 7, 44, 44);
+                if (ready) { var halo = Ui.Panel(powerRow, new Color(1f, 0.75f, 0.2f, 0.35f), null, 30, 0, false); halo.TL(cx - 30, -2, 60, 60); Anim.Pulse(halo, 0.08f, 4f); }
+                var edge = Ui.Panel(powerRow, s.Used ? Skin.PanelDeep : ready ? Skin.Hype : Skin.Disabled, Skin.Ink, 24, 3f, true); edge.TL(cx - 24, 2, 48, 48);
+                var pic = Ui.Icon(edge, "pu_" + s.Def.Id, 36); pic.TL(6, 6, 36, 36);
                 if (s.Used) pic.Modulate = new Color(1, 1, 1, 0.25f); else if (!ready) pic.Modulate = new Color(1, 1, 1, 0.6f);
-                var capBox = Ui.Panel(powerRow, Skin.PanelDeep, Skin.Ink, 8, 2f, false); capBox.TL(cx - 28, 60, 56, 18);
-                Ui.Label(capBox, s.Used ? "USED" : s.Def.HypeCost.ToString(), 11, s.Used ? Skin.TextSecondary : Skin.Hype, HorizontalAlignment.Center, false).TL(0, 0, 56, 16);
+                var capBox = Ui.Panel(powerRow, Skin.PanelDeep, Skin.Ink, 7, 2f, false); capBox.TL(cx - 18, 40, 36, 15);
+                Ui.Label(capBox, s.Used ? "USED" : s.Def.HypeCost.ToString(), 10, s.Used ? Skin.TextSecondary : Skin.Hype, HorizontalAlignment.Center, false).TL(0, 0, 36, 14);
                 int slot = i; Ui.Tappable(edge, () => OnPowerupTap(slot));
             }
         }
@@ -380,7 +467,8 @@ namespace Naija.Client
 
         async void BotTurn()
         {
-            mode = Mode.BotTurn; Refresh();
+            if (botRunning) return;
+            botRunning = true; mode = Mode.BotTurn; Refresh();
             while (!g.Over && g.Active.Pid != me.Pid)
             {
                 await app.Wait(0.6f); if (!IsInstanceValid(this)) return;
@@ -390,8 +478,10 @@ namespace Naija.Client
                     await app.Wait(0.85f); if (!IsInstanceValid(this)) return;
                 }
                 Refresh();
+                if (mode == Mode.Over) break;
             }
-            if (!g.Over) { mode = Mode.Idle; Refresh(); }
+            botRunning = false;
+            if (!g.Over && mode != Mode.Over) { mode = Mode.Idle; Refresh(); }
         }
 
         // ------------------------------------------------------------------ feedback
@@ -444,7 +534,10 @@ namespace Naija.Client
         async void ShowResult()
         {
             await app.Wait(1.0f); if (!IsInstanceValid(this)) return;
-            bool win = g.WinnerTeam == me.Team;
+            bool win = Won;
+            if (chapter != null && win) { Dialogue.Play(app, chapter.Outro, chapter.Place, () => { if (IsInstanceValid(this)) StoryResult(true); }); return; }
+            if (chapter != null) { StoryResult(false); return; }
+
             int naira = win ? 60 : 15, trophies = win ? 25 : -10;
             if (!rewarded)
             {
@@ -467,6 +560,81 @@ namespace Naija.Client
             Anim.PopIn(box, 0f, 0.3f);
         }
 
+        /// <summary>Story result: first clears pay out cards, Naira and gems; defeat offers a retry.</summary>
+        void StoryResult(bool win)
+        {
+            var save = app.Save; SaveData.StoryReward rw = null;
+            int trophies = win ? 25 : -10;
+            if (!rewarded)
+            {
+                rewarded = true;
+                save.trophies = Math.Max(0, save.trophies + trophies);
+                if (win) { save.wins++; rw = save.ClaimStory(chapter); } else save.losses++;
+                save.Write();
+            }
+            else if (win) rw = new SaveData.StoryReward { first = false, naira = 20 };
+            var next = Story.Chapters.FirstOrDefault(c => c.Id == chapter.Id + 1);
+            bool finale = win && next == null;
+
+            var scrim = Ui.Rect(app.Overlay, new Color(0, 0, 0, 0.82f)); scrim.Fill(); scrim.MouseFilter = Control.MouseFilterEnum.Stop;
+            var accent = win ? Skin.Gold : Skin.Red;
+            int cardCount = rw?.cards.Count ?? 0;
+            float w = 340f, h = win ? 330 + (cardCount > 0 ? 112 : 0) : 300;
+            var box = Ui.Panel(scrim, Skin.Panel, accent, 24, 4f, true, Skin.A(accent, 0.45f)); box.Center(w, h, 0, 0);
+            Ui.Label(box, win ? (finale ? "STORY COMPLETE!" : "CHAPTER CLEARED!") : "DEFEAT", win ? 34 : 48, win ? Skin.TextGold : Skin.Red).TL(0, 14, w, 52);
+            Ui.Label(box, win ? chapter.Title : chapter.Title + " is not over yet", 16, Skin.TextSecondary, HorizontalAlignment.Center, false, true).TL(0, 66, w, 22);
+
+            float y = 96;
+            if (win && rw != null)
+            {
+                var chips = new List<(string icon, string text)> { ("cur_naira", "+" + rw.naira) };
+                if (rw.gems > 0) chips.Add(("cur_gem", "+" + rw.gems));
+                float cw = 96f, x0 = (w - chips.Count * cw - (chips.Count - 1) * 8) / 2f;
+                for (int i = 0; i < chips.Count; i++)
+                {
+                    var p = Ui.Panel(box, Skin.PanelDeep, Skin.Ink, 18, 2.5f, false); p.TL(x0 + i * (cw + 8), y, cw, 40);
+                    Ui.Icon(p, chips[i].icon, 36).TL(3, 2, 36, 36);
+                    Ui.Label(p, chips[i].text, 22, Skin.TextGold).TL(40, 0, cw - 42, 38);
+                }
+                y += 50;
+                if (cardCount > 0)
+                {
+                    Ui.Label(box, rw.cards.Count > 1 ? "NEW CARDS UNLOCKED" : "NEW CARD UNLOCKED", 13, Skin.Green).TL(0, y, w, 18); y += 20;
+                    float mw = 66f, gap = 10f, cx = (w - cardCount * mw - (cardCount - 1) * gap) / 2f;
+                    for (int i = 0; i < cardCount; i++)
+                    {
+                        var m = CardView.Mini(box, Roster.Get(rw.cards[i]), mw, -1, false, false); m.TL(cx + i * (mw + gap), y, mw, mw * 1.28f);
+                        Anim.PopIn(m, 0.25f + i * 0.2f, 0.35f);
+                    }
+                    y += mw * 1.28f + 8;
+                }
+                else if (!rw.first) { Ui.Label(box, "Replay reward", 13, Skin.TextSecondary, HorizontalAlignment.Center, false).TL(0, y, w, 18); y += 22; }
+                Ui.Label(box, "+" + trophies + " trophies", 17, Colors.White).TL(0, y, w, 24); y += 34;
+            }
+            else
+            {
+                Ui.Paragraph(box, "Try a different deck, upgrade your powerups in the Lab, or save your Hype for the right moment.", 14, Colors.White, HorizontalAlignment.Center).TL(24, y, w - 48, 68);
+                Ui.Label(box, trophies + " trophies", 17, Colors.White).TL(0, y + 74, w, 24); y += 108;
+            }
+
+            if (win)
+            {
+                if (next != null) Ui.BtnGold(box, "NEXT CHAPTER", () => { StoryPage.PendingBrief = next.Id; app.Go(new StoryPage()); }, w - 40, 54, 24).TL(20, y, w - 40, 54);
+                else Ui.BtnGold(box, "Story map", () => app.Go(new StoryPage()), w - 40, 54, 24).TL(20, y, w - 40, 54);
+                Ui.BtnBlue(box, "Cards", () => app.Go(new DeckPage()), 150, 42, 17).TL(20, y + 62, 150, 42);
+                if (next != null) Ui.BtnBlue(box, "Map", () => app.Go(new StoryPage()), 150, 42, 17).TL(w - 20 - 150, y + 62, 150, 42);
+                else Ui.BtnBlue(box, "Home", () => app.Go(new HomePage()), 150, 42, 17).TL(w - 20 - 150, y + 62, 150, 42);
+            }
+            else
+            {
+                Ui.BtnPrimary(box, "RETRY", () => app.Go(new BattlePage(chapter)), w - 40, 54, 26).TL(20, y, w - 40, 54);
+                Ui.BtnBlue(box, "Cards", () => app.Go(new DeckPage()), 150, 42, 17).TL(20, y + 62, 150, 42);
+                Ui.BtnBlue(box, "Map", () => app.Go(new StoryPage()), 150, 42, 17).TL(w - 20 - 150, y + 62, 150, 42);
+            }
+            box.Center(w, y + 62 + 42 + 20, 0, 0);   // fit the panel to its content
+            Anim.PopIn(box, 0f, 0.3f);
+        }
+
         // ------------------------------------------------------------------ demo helpers (visual tests)
         public async void DemoPlay()
         {
@@ -478,7 +646,14 @@ namespace Naija.Client
                     if (g.CanPlay(i)) { g.PlayCard(i); break; }
             Refresh();
             await app.Wait(0.3f); if (!IsInstanceValid(this)) return;
-            if (me.Board.Count > 0 && foe.Board.Count == 0) { }
+        }
+        /// <summary>Test hook: force the game to end (win or lose) by eliminating a side, to preview the result screens.</summary>
+        public void DemoFinish(bool win)
+        {
+            var losers = g.Players.Where(p => (p.Team == me.Team) != win).ToList();
+            foreach (var p in losers) { p.Board.Clear(); p.Hand.Clear(); p.Deck.Clear(); }
+            try { g.EndTurn(); } catch (GameError) { }
+            Refresh();
         }
         public void DemoOpenSheet() { if (me.Board.Count > 0) OpenMoveSheet(me.Board[0]); }
         public void DemoSelectHand() { selectedHand = 0; Refresh(); }

@@ -19,9 +19,13 @@ Project > Export > add **Android** (needs the Android SDK/JDK, see Godot's "Expo
 (needs a Mac and Xcode). Godot 4 C# supports Android; iOS C# export is still marked experimental by Godot.
 
 ## What works (offline vs bots)
-- 5-tab layout (Shop, Cards, Battle in the middle, Lab, Story locked). Red pips mark reasons to visit.
+- 5-tab layout (Shop, Cards, Battle in the middle, Lab, Story). Red pips mark reasons to visit.
 - **Home:** Lagos arena with your best cards, deck strip, free-pack timer, big BATTLE button.
-- **Battle (1v1 vs bot):** deploy, moves with targeting (taunt enforced), cooldowns, statuses, floating numbers, Hype,
+- **Story mode:** 8 chapters on a winding road map: dialogue scenes with a typewriter effect, a briefing sheet per chapter
+  (foes, tip, rewards), 1v1 / 2v2 with an AI partner / free-for-all, two bosses. First clears pay Naira, gems and unlock
+  cards (Otun Titan, Starboy Solaris...); replays pay 20. You bring your own active deck and powerups, and foes get
+  powerups, bonus Vibes and extra HP. Progress is saved. Content lives in `Scripts/Core/Story.cs`.
+- **Battle (quick 1v1, or any story mode):** deploy, moves with targeting (taunt enforced), cooldowns, statuses, floating numbers, Hype,
   3 single-use powerups, Hype Fatigue after round 14, result screen with rewards.
 - **Shop:** free pack every 4 h, Street (100) and Legend (400) packs with odds and an Epic+ pity guarantee,
   tap-to-open ceremony with rarity bursts, selling spare cards.
@@ -30,7 +34,8 @@ Project > Export > add **Android** (needs the Android SDK/JDK, see Godot's "Expo
 - Saves to `user://naija_save.json`.
 
 ## Not built yet
-Story mode, 2v2 and free-for-all, online play and accounts (port the Python server protocol), sound, real hand-drawn art.
+Online play and accounts (port the Python server protocol), sound, real hand-drawn art, art for the story characters
+(dialogue scenes reuse card portraits: Mama Oracle is the Nne Oracle card, and so on).
 
 ## Layout
 - `NaijaAnimecs/Scripts/Core` - rules engine (no Godot code). `Roster.g.cs` is generated: `python tools/export_unity_roster.py`.
@@ -38,9 +43,11 @@ Story mode, 2v2 and free-for-all, online play and accounts (port the Python serv
   `Skin.cs` holds the design tokens; one file per page. Design rules and research: `docs/design/ui-spec.md`.
 - `NaijaAnimecs/Assets` - Lilita One font, procedural icons (`tools/make_icons.py`), 28 AI-generated portraits.
   Replace `Assets/Portraits/<card_id>.png` or `Assets/Icons/*.png` to swap art, no code changes.
-- `CoreTests` - rules tests: `cd godot/CoreTests && dotnet test`.
+- `CoreTests` - rules + story tests: `cd godot/CoreTests && dotnet test`. `NAIJA_SIM_N=300 dotnet test --filter CampaignDifficultyCurve`
+  prints bot win rates per chapter; `NAIJA_TUNE=1 dotnet test --filter TuneHp` prints win rate vs foe HP for retuning.
 
 ## Visual testing without a window
 The app reads `NAIJA_PAGE` (`home`, `shop`, `shop:free:2`, `cards`, `cards:<card_id>`, `lab`, `battle`, `battle:deploy`,
-`battle:sheet`, `battle:round`) and `NAIJA_SHOT=<file.png>` (+ `NAIJA_WAIT` seconds): it opens that screen, saves a
+`battle:sheet`, `battle:round`, `story`, `story:brief:<1-8>`, `story:dlg:<1-8>:<taps>`, `battle:story:<1-8>[:deploy|round|win|lose]`;
+`NAIJA_STORY_DONE=<n>` pretends the first n chapters are cleared) and `NAIJA_SHOT=<file.png>` (+ `NAIJA_WAIT` seconds): it opens that screen, saves a
 screenshot and quits. Under Linux: `xvfb-run -a godot --rendering-driver opengl3 --path godot/NaijaAnimecs`.

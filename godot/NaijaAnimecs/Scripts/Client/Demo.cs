@@ -8,6 +8,8 @@ namespace Naija.Client
     {
         public static void Open(App app, string which)
         {
+            var sd = System.Environment.GetEnvironmentVariable("NAIJA_STORY_DONE");   // test hook: pretend the first N chapters are cleared
+            if (!string.IsNullOrEmpty(sd)) { app.Save.storyDone.Clear(); for (int i = 1; i <= int.Parse(sd); i++) app.Save.storyDone.Add(i); }
             var parts = which.Split(':'); string key = parts[0];
             switch (key)
             {
@@ -20,9 +22,18 @@ namespace Naija.Client
                     if (parts.Length > 1) dp.DemoSheet(parts[1]);
                     break;
                 case "lab": app.Go(new PowerupPage()); break;
+                case "story":
+                    var st = new StoryPage(); app.Go(st);
+                    if (parts.Length > 2 && parts[1] == "brief") st.DemoBrief(int.Parse(parts[2]));
+                    if (parts.Length > 2 && (parts[1] == "dlg" || parts[1] == "outro")) st.DemoDialogue(int.Parse(parts[2]), parts[1] == "outro");
+                    if (parts.Length > 3 && parts[1] == "dlg") StoryTaps(app, int.Parse(parts[3]));
+                    break;
                 case "battle":
-                    var bp = new BattlePage(); app.Go(bp);
-                    if (parts.Length > 1) BattleDemo(app, bp, parts[1]);
+                    // battle[:deploy|hand|sheet|round]   or   battle:story:<chapter>[:deploy|round|win|lose]
+                    bool story = parts.Length > 2 && parts[1] == "story";
+                    var bp = story ? new BattlePage(Naija.Core.Story.Get(int.Parse(parts[2]))) : new BattlePage(); app.Go(bp);
+                    string what = story ? (parts.Length > 3 ? parts[3] : null) : (parts.Length > 1 ? parts[1] : null);
+                    if (what != null) BattleDemo(app, bp, what);
                     break;
                 default: app.Go(new HomePage()); break;
             }
@@ -35,9 +46,20 @@ namespace Naija.Client
             for (int i = 0; i < taps; i++) { sp.Ceremony.OnTap(); await app.Wait(1.3f); }
         }
 
+        static async void StoryTaps(App app, int n, float first = 0.6f)
+        {
+            await app.Wait(first);
+            for (int i = 0; i < n; i++)
+            {
+                foreach (var d in app.Overlay.GetChildren()) if (d is Dialogue dl) dl.DemoTap();
+                await app.Wait(0.7f);
+            }
+        }
+
         static async void BattleDemo(App app, BattlePage bp, string what)
         {
             await app.Wait(0.3f);
+            if (what == "win" || what == "lose") { bp.DemoFinish(what == "win"); if (what == "win") StoryTaps(app, 12, 3.4f); return; }
             if (what == "deploy") bp.DemoPlay();
             else if (what == "hand") bp.DemoSelectHand();
             else if (what == "sheet") { bp.DemoPlay(); await app.Wait(0.4f); bp.DemoOpenSheet(); }

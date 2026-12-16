@@ -96,14 +96,32 @@ namespace Naija.Core
         static bool PointlessHeal(Move m, Fighter t) =>
             t != null && m.Effects[0].Kind == EffectKind.Heal && t.Hp >= t.MaxHp;
 
+        // Per-style multipliers on kinds of effects (story foes).
+        static readonly Dictionary<string, Dictionary<string, double>> Styles = new Dictionary<string, Dictionary<string, double>>
+        {
+            ["balanced"] = new Dictionary<string, double>(),
+            ["aggressive"] = new Dictionary<string, double> { ["dmg"] = 1.3, ["heal"] = 0.6, ["shield"] = 0.6 },
+            ["controller"] = new Dictionary<string, double> { ["stun"] = 1.6, ["burn"] = 1.4, ["dmg"] = 0.9 },
+            ["defender"] = new Dictionary<string, double> { ["heal"] = 1.5, ["shield"] = 1.8, ["dmg"] = 0.85 },
+        };
+
+        static string StyleKey(EffectKind k) => k switch
+        {
+            EffectKind.Damage or EffectKind.TrueDamage or EffectKind.Drain => "dmg",
+            EffectKind.Heal => "heal", EffectKind.Shield => "shield", EffectKind.Stun => "stun", EffectKind.Burn => "burn",
+            _ => null
+        };
+
         static double Score(Game g, Fighter f, int idx, Fighter target)
         {
             var m = f.Card.Moves[idx];
             double s = 0;
+            Styles.TryGetValue(g.Players[f.Owner].AiStyle ?? "balanced", out var w);
             var foes = g.EnemiesOf(f.Owner).ToList();
             var allies = g.AlliesOf(f.Owner).ToList();
             foreach (var e in m.Effects)
             {
+                double s0 = s;
                 switch (e.Kind)
                 {
                     case EffectKind.Damage:
@@ -136,6 +154,8 @@ namespace Naija.Core
                     case EffectKind.Draw: s += 2.5 * e.Amount; break;
                     case EffectKind.Taunt: s += 2; break;
                 }
+                var key = StyleKey(e.Kind);
+                if (w != null && key != null && w.TryGetValue(key, out var mult)) s = s0 + (s - s0) * mult;
             }
             return s - m.Cost * 0.3;
         }
